@@ -93,7 +93,7 @@ export default function DataScreen({
         <View style={styles.headerTopRow}>
           <View style={styles.headerBrandRow}>
             <Image
-              source={require('../../assets/img/logo_appheader.png')}
+              source={require('../../assets/img/logo-kumbung-header.png')}
               style={styles.headerLogoImg}
               resizeMode="contain"
             />
