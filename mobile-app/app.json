@@ -4,17 +4,17 @@
     "slug": "tani-jamur",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/img/logo-kumbung.png",
+    "icon": "./assets/img/logo_app.jpg",
     "userInterfaceStyle": "light",
     "splash": {
-      "image": "./assets/img/logo-kumbung.png",
+      "image": "./assets/img/logo_app.jpg",
       "resizeMode": "contain",
       "backgroundColor": "#FFFFFF"
     },
     "android": {
       "package": "com.klp6.smartkumbungjamur",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/img/logo-kumbung.png",
+        "foregroundImage": "./assets/img/logo_app.jpg",
         "backgroundColor": "#FFFFFF"
       },
       "usesCleartextTraffic": true

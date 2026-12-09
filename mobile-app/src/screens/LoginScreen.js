@@ -59,11 +59,13 @@ export default function LoginScreen({ onLoginSuccess }) {
         <View style={styles.decorCircleBottom} />
         {/* Bagian Logo & Identitas */}
         <View style={styles.brandSection}>
-          <Image
-            source={require('../../assets/img/logo-kumbung.png')}
-            style={styles.logoImg}
-            resizeMode="contain"
-          />
+          <View style={styles.logoBadge}>
+            <Image
+              source={require('../../assets/img/logo_appheader.png')}
+              style={styles.logoImg}
+              resizeMode="contain"
+            />
+          </View>
           <Text style={styles.brandTitle}>Tani Jamur</Text>
           <Text style={styles.brandCaption}>
             Sistem Monitoring &amp; Kontrol Pengembunan Kumbung
@@ -187,10 +189,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 24,
   },
+  logoBadge: {
+    width: 104,
+    height: 104,
+    borderRadius: 26,
+    backgroundColor: '#167A3D',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    shadowColor: '#167A3D',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    elevation: 5,
+  },
   logoImg: {
-    width: 108,
-    height: 108,
-    marginBottom: 6,
+    width: 78,
+    height: 78,
   },
   brandTitle: {
     fontFamily: FONT_FAMILY,
