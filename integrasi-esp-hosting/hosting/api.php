@@ -39,6 +39,13 @@ function sendBlynkUpdate(string $pin, $value): bool {
     return $res !== false;
 }
 
+function ensureFotoProfilColumn(mysqli $conn): void {
+    $res = @$conn->query("SHOW COLUMNS FROM tbl_pengguna LIKE 'foto_profil'");
+    if ($res && $res->num_rows === 0) {
+        @$conn->query("ALTER TABLE tbl_pengguna ADD COLUMN foto_profil MEDIUMTEXT NULL AFTER bahasa");
+    }
+}
+
 switch ($action) {
     case 'login':
         $username = trim($input['username'] ?? '');
@@ -50,7 +57,13 @@ switch ($action) {
             exit;
         }
 
-        $stmt = $conn->prepare("SELECT id_pengguna, username, nama_lengkap, password_hash, peran, alert_suhu_kritis, alert_udara_kering, bahasa FROM tbl_pengguna WHERE username = ? LIMIT 1");
+        ensureFotoProfilColumn($conn);
+        $stmt = @$conn->prepare("SELECT id_pengguna, username, nama_lengkap, password_hash, peran, status_aktivasi, alert_suhu_kritis, alert_udara_kering, bahasa, foto_profil FROM tbl_pengguna WHERE username = ? LIMIT 1");
+        if (!$stmt) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'message' => 'Tabel tbl_pengguna belum dibuat di database hosting.']);
+            exit;
+        }
         $stmt->bind_param('s', $username);
         $stmt->execute();
         $user = $stmt->get_result()->fetch_assoc();
@@ -63,10 +76,164 @@ switch ($action) {
             exit;
         }
 
+        if (($user['status_aktivasi'] ?? 'aktif') !== 'aktif') {
+            echo json_encode([
+                'ok' => false,
+                'needs_activation' => true,
+                'username' => $user['username'],
+                'message' => 'Akun belum diaktivasi. Masukkan kode rahasia subscribe.'
+            ]);
+            exit;
+        }
+
         unset($user['password_hash']);
         $_SESSION['petani_user'] = $user;
 
         echo json_encode(['ok' => true, 'user' => $user]);
+        break;
+
+    case 'register':
+        $nama     = trim($input['nama_lengkap'] ?? '');
+        $username = trim($input['username'] ?? '');
+        $password = (string)($input['password'] ?? '');
+
+        if ($nama === '' || $username === '' || $password === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'message' => 'Nama lengkap, username, dan password wajib diisi.']);
+            exit;
+        }
+        if (strlen($username) < 4) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'message' => 'Username minimal 4 karakter.']);
+            exit;
+        }
+        if (strlen($password) < 6) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'message' => 'Password minimal 6 karakter.']);
+            exit;
+        }
+
+        $cek = @$conn->prepare("SELECT id_pengguna FROM tbl_pengguna WHERE username = ? LIMIT 1");
+        if (!$cek) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'message' => 'Tabel tbl_pengguna belum dibuat di database hosting.']);
+            exit;
+        }
+        $cek->bind_param('s', $username);
+        $cek->execute();
+        $exists = $cek->get_result()->fetch_assoc();
+        $cek->close();
+
+        if ($exists) {
+            http_response_code(409);
+            echo json_encode(['ok' => false, 'message' => 'Username sudah terdaftar. Silakan pilih username lain.']);
+            exit;
+        }
+
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $now = date('Y-m-d H:i:s');
+        $stmtReg = $conn->prepare("INSERT INTO tbl_pengguna (username, nama_lengkap, password_hash, peran, status_aktivasi, created_at) VALUES (?, ?, ?, 'Petani Jamur', 'pending', ?)");
+        $stmtReg->bind_param('ssss', $username, $nama, $hash, $now);
+        $ok = $stmtReg->execute();
+        $stmtReg->close();
+
+        echo json_encode([
+            'ok' => $ok,
+            'needs_activation' => true,
+            'username' => $username,
+            'message' => $ok ? 'Pendaftaran berhasil! Masukkan kode rahasia subscribe untuk mengaktifkan akun.' : 'Gagal mendaftarkan akun.'
+        ]);
+        break;
+
+    case 'activate':
+        $username = trim($input['username'] ?? '');
+        $code     = strtoupper(trim($input['code'] ?? ''));
+        $expected = defined('SUBSCRIPTION_CODE') ? strtoupper(SUBSCRIPTION_CODE) : 'TANIJAMUR6';
+
+        if ($username === '' || $code === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'message' => 'Username dan kode rahasia wajib diisi.']);
+            exit;
+        }
+        if ($code !== $expected) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'message' => 'Kode rahasia salah. Pastikan Anda sudah berlangganan aplikasi Tani Jamur.']);
+            exit;
+        }
+
+        $stmtAct = @$conn->prepare("UPDATE tbl_pengguna SET status_aktivasi = 'aktif', kode_subscribe = ? WHERE username = ?");
+        if (!$stmtAct) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'message' => 'Tabel tbl_pengguna belum dibuat di database hosting.']);
+            exit;
+        }
+        $stmtAct->bind_param('ss', $code, $username);
+        $stmtAct->execute();
+        $stmtAct->close();
+
+        ensureFotoProfilColumn($conn);
+        $stmtUser = $conn->prepare("SELECT id_pengguna, username, nama_lengkap, peran, status_aktivasi, alert_suhu_kritis, alert_udara_kering, bahasa, foto_profil FROM tbl_pengguna WHERE username = ? LIMIT 1");
+        $stmtUser->bind_param('s', $username);
+        $stmtUser->execute();
+        $user = $stmtUser->get_result()->fetch_assoc();
+        $stmtUser->close();
+
+        if (!$user) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'message' => 'Akun tidak ditemukan.']);
+            exit;
+        }
+
+        $_SESSION['petani_user'] = $user;
+        echo json_encode(['ok' => true, 'user' => $user, 'message' => 'Aktivasi berhasil! Akun Anda sekarang aktif.']);
+        break;
+
+    case 'reset_password':
+        $username = trim($input['username'] ?? '');
+        $code     = strtoupper(trim($input['code'] ?? ''));
+        $newPw    = (string)($input['new_password'] ?? '');
+        $expected = defined('SUBSCRIPTION_CODE') ? strtoupper(SUBSCRIPTION_CODE) : 'TANIJAMUR6';
+
+        if ($username === '' || $code === '' || $newPw === '') {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'message' => 'Username, kode rahasia, dan password baru wajib diisi.']);
+            exit;
+        }
+        if (strlen($newPw) < 6) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'message' => 'Password baru minimal 6 karakter.']);
+            exit;
+        }
+        if ($code !== $expected) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'message' => 'Kode rahasia salah. Reset password ditolak.']);
+            exit;
+        }
+
+        $cek = @$conn->prepare("SELECT id_pengguna FROM tbl_pengguna WHERE username = ? LIMIT 1");
+        if (!$cek) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'message' => 'Tabel tbl_pengguna belum dibuat di database hosting.']);
+            exit;
+        }
+        $cek->bind_param('s', $username);
+        $cek->execute();
+        $found = $cek->get_result()->fetch_assoc();
+        $cek->close();
+
+        if (!$found) {
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'message' => 'Username tidak ditemukan.']);
+            exit;
+        }
+
+        $newHash = password_hash($newPw, PASSWORD_DEFAULT);
+        $stmtReset = $conn->prepare("UPDATE tbl_pengguna SET password_hash = ?, status_aktivasi = 'aktif' WHERE username = ?");
+        $stmtReset->bind_param('ss', $newHash, $username);
+        $ok = $stmtReset->execute();
+        $stmtReset->close();
+
+        echo json_encode(['ok' => $ok, 'message' => $ok ? 'Password berhasil direset! Silakan login dengan password baru.' : 'Gagal mereset password.']);
         break;
 
     case 'logout':
@@ -299,19 +466,27 @@ switch ($action) {
         break;
 
     case 'update_account':
+        ensureFotoProfilColumn($conn);
         $username = trim($input['username'] ?? 'petani_jamur_klp6');
         $nama     = trim($input['nama_lengkap'] ?? 'Petani Jamur Klp 6');
         $alertSuhu = intval($input['alert_suhu_kritis'] ?? 1);
         $alertKering = intval($input['alert_udara_kering'] ?? 1);
         $bahasa = trim($input['bahasa'] ?? 'Indonesia');
 
-        $stmt = $conn->prepare("UPDATE tbl_pengguna SET nama_lengkap = ?, alert_suhu_kritis = ?, alert_udara_kering = ?, bahasa = ? WHERE username = ?");
-        $stmt->bind_param('siiss', $nama, $alertSuhu, $alertKering, $bahasa, $username);
+        if (array_key_exists('foto_profil', $input)) {
+            $foto = $input['foto_profil'];
+            $fotoVal = ($foto === null || $foto === '') ? null : (string)$foto;
+            $stmt = $conn->prepare("UPDATE tbl_pengguna SET nama_lengkap = ?, alert_suhu_kritis = ?, alert_udara_kering = ?, bahasa = ?, foto_profil = ? WHERE username = ?");
+            $stmt->bind_param('siisss', $nama, $alertSuhu, $alertKering, $bahasa, $fotoVal, $username);
+        } else {
+            $stmt = $conn->prepare("UPDATE tbl_pengguna SET nama_lengkap = ?, alert_suhu_kritis = ?, alert_udara_kering = ?, bahasa = ? WHERE username = ?");
+            $stmt->bind_param('siiss', $nama, $alertSuhu, $alertKering, $bahasa, $username);
+        }
         $ok = $stmt->execute();
         $stmt->close();
 
         if (!empty($input['new_password'])) {
-            $newHash = hash('sha256', (string)$input['new_password']);
+            $newHash = password_hash((string)$input['new_password'], PASSWORD_DEFAULT);
             $stmtPw = $conn->prepare("UPDATE tbl_pengguna SET password_hash = ? WHERE username = ?");
             $stmtPw->bind_param('ss', $newHash, $username);
             $stmtPw->execute();

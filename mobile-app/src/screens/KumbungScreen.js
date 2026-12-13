@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Image, TouchableOpacity, ScrollView, StyleSheet, Platform, StatusBar } from 'react-native';
-import Svg, { Polyline, Polygon, Line, Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import Svg, { Path, Polyline, Polygon, Line, Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 
 const FONT_FAMILY = Platform.select({
@@ -19,6 +19,8 @@ export default function KumbungScreen({
   maksDurasi,
   modeKerja,
   pumpOn,
+  iotOnline = null,
+  alertEnabled = true,
   lastSyncTime,
   dbHistory = [],
   harvestLogs = [],
@@ -33,38 +35,28 @@ export default function KumbungScreen({
   const tempPercent = Math.max(8, Math.min(100, ((temp - 20) / 12) * 100));
   const humPercent = Math.max(8, Math.min(100, hum));
 
-  // Radial Gauge Ticks (terintegrasi live dengan Suhu 20-32°C & Kelembaban)
-  const totalTicks = 40;
+  // Smooth 270° Circular Thermostat Arc Gauge (terintegrasi live dengan Suhu 20-32°C)
   const cx = 105;
   const cy = 105;
-  const rInner = 82;
-  const rOuter = 94;
+  const rArc = 82;
+  const startDeg = 135;
+  const sweepDeg = 270;
+  const startRad = (startDeg * Math.PI) / 180;
+  const endRad = ((startDeg + sweepDeg) * Math.PI) / 180;
+  const startX = cx + rArc * Math.cos(startRad);
+  const startY = cy + rArc * Math.sin(startRad);
+  const endX = cx + rArc * Math.cos(endRad);
+  const endY = cy + rArc * Math.sin(endRad);
+  const arcPath = `M ${startX} ${startY} A ${rArc} ${rArc} 0 1 1 ${endX} ${endY}`;
+  const arcLength = 2 * Math.PI * rArc * (sweepDeg / 360);
+
   const tempClamped = Math.max(20, Math.min(32, temp));
   const tempRatio = (tempClamped - 20) / 12;
-  const activeTickIdx = Math.round(tempRatio * (totalTicks - 1));
-  const pointerAngle = (-225 + tempRatio * 270) * (Math.PI / 180);
-  const pointerX = cx + 76 * Math.cos(pointerAngle);
-  const pointerY = cy + 76 * Math.sin(pointerAngle);
-
-  const ticks = Array.from({ length: totalTicks }, (_, i) => {
-    const angleDeg = -225 + i * (270 / (totalTicks - 1));
-    const rad = (angleDeg * Math.PI) / 180;
-    const tickTemp = 20 + (i / (totalTicks - 1)) * 12;
-    let color = '#E2E8F0';
-    if (i <= activeTickIdx) {
-      if (tickTemp >= suhuOn) color = '#EF4444';
-      else if (tickTemp >= suhuOff) color = '#16A34A';
-      else color = '#0EA5E9';
-    }
-    return {
-      key: i,
-      x1: cx + rInner * Math.cos(rad),
-      y1: cy + rInner * Math.sin(rad),
-      x2: cx + rOuter * Math.cos(rad),
-      y2: cy + rOuter * Math.sin(rad),
-      color,
-    };
-  });
+  const activeArcLength = Math.max(8, tempRatio * arcLength);
+  const pointerAngle = (startDeg + tempRatio * sweepDeg) * (Math.PI / 180);
+  const pointerX = cx + rArc * Math.cos(pointerAngle);
+  const pointerY = cy + rArc * Math.sin(pointerAngle);
+  const arcColor = isHot ? '#DC2626' : temp >= suhuOff ? '#16A34A' : '#0284C7';
 
   // Siapkan titik grafik dari riwayat terbaru (kronologis kiri -> kanan)
   const rawSeries =
@@ -124,11 +116,6 @@ export default function KumbungScreen({
         <View style={styles.headerGlow} />
         <View style={styles.headerTopRow}>
           <View style={styles.headerBrandRow}>
-            <Image
-              source={require('../../assets/img/logo-kumbung-header.png')}
-              style={styles.headerLogoImg}
-              resizeMode="contain"
-            />
             <View style={{ flex: 1 }}>
               <Text style={styles.headerBrandTitle} numberOfLines={1}>
                 MONITORING &amp; CONTROL SYSTEM
@@ -142,241 +129,337 @@ export default function KumbungScreen({
       {/* Body Putih Bersih */}
       <View style={styles.bodyPadding}>
 
-        {/* Judul Section & Tombol Atur Batas */}
-        <View style={styles.summaryRow}>
-          <Text style={styles.summaryTitle}>Ringkasan Kondisi</Text>
-          <TouchableOpacity style={styles.btnBrownOutline} onPress={onNavigateKontrol}>
-            <Text style={styles.btnBrownOutlineText}>Atur Batas</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Ilustrasi Radial Gauge Dial (Terintegrasi Suhu & Kelembaban) */}
-        <View style={styles.dialWrapper}>
-          <Svg width={196} height={196} viewBox="0 0 210 210">
-            {ticks.map((t) => (
-              <Line
-                key={t.key}
-                x1={t.x1}
-                y1={t.y1}
-                x2={t.x2}
-                y2={t.y2}
-                stroke={t.color}
-                strokeWidth={3.2}
-                strokeLinecap="round"
-              />
-            ))}
-            <Circle
-              cx={pointerX}
-              cy={pointerY}
-              r={4.5}
-              fill={isHot ? '#EF4444' : '#16A34A'}
-              stroke="#FFFFFF"
-              strokeWidth={1.5}
-            />
-          </Svg>
-          <View style={styles.dialCenterCard}>
-            <Text style={[styles.dialStatusTag, { color: isHot ? '#EF4444' : '#16A34A' }]}>
-              {isHot ? 'PANAS' : 'SEJUK'}
-            </Text>
-            <Text style={[styles.dialTemp, { color: isHot ? '#EF4444' : '#0F172A' }]}>
-              {temp.toFixed(1)}°C
-            </Text>
-            <Text style={[styles.dialDelta, { color: isDry ? '#D97706' : '#0284C7' }]}>
-              RH {hum.toFixed(1)}%
-            </Text>
-          </View>
-        </View>
-
-        {/* Kartu Metrik Suhu & Kelembaban (Inti Aplikasi - Kontras Tinggi) */}
-        <View style={styles.metricsGrid}>
-          {/* Kartu Suhu */}
-          <View
-            style={[
-              styles.metricCard,
-              {
-                backgroundColor: '#FFFFFF',
-                borderColor: isHot ? '#FECACA' : '#BBF7D0',
-              },
-            ]}
-          >
-            <View style={styles.metricCardTop}>
-              <View
-                style={[
-                  styles.metricIconCircle,
-                  { backgroundColor: isHot ? '#EF4444' : '#F97316' },
-                ]}
-              >
-                <Ionicons
-                  name="thermometer"
-                  size={16}
-                  color="#FFFFFF"
-                />
-              </View>
-              <View
-                style={[
-                  styles.metricSolidBadge,
-                  { backgroundColor: isHot ? '#EF4444' : '#16A34A' },
-                ]}
-              >
-                <Text style={styles.metricSolidBadgeText}>{isHot ? 'PANAS' : 'SEJUK'}</Text>
-              </View>
-            </View>
-            <Text style={styles.metricLabel}>Suhu Udara</Text>
-            <Text style={[styles.metricValue, { color: isHot ? '#EF4444' : '#0F172A' }]}>
-              {temp.toFixed(1)}°C
-            </Text>
-            <View style={styles.rangeBar}>
-              <View
-                style={[
-                  styles.rangeFillTemp,
-                  { width: `${tempPercent}%`, backgroundColor: isHot ? '#EF4444' : '#F97316' },
-                ]}
-              />
-            </View>
-            <View style={styles.rangeLabels}>
-              <Text style={styles.rangeText}>20°</Text>
-              <Text style={[styles.rangeText, { color: '#16A34A', fontWeight: '800' }]}>
-                Ideal 24–28°
-              </Text>
-              <Text style={styles.rangeText}>32°</Text>
-            </View>
-          </View>
-
-          {/* Kartu Kelembaban */}
-          <View
-            style={[
-              styles.metricCard,
-              {
-                backgroundColor: '#FFFFFF',
-                borderColor: isDry ? '#FDE68A' : '#BAE6FD',
-              },
-            ]}
-          >
-            <View style={styles.metricCardTop}>
-              <View
-                style={[
-                  styles.metricIconCircle,
-                  { backgroundColor: isDry ? '#D97706' : '#0284C7' },
-                ]}
-              >
-                <Ionicons
-                  name="water"
-                  size={16}
-                  color="#FFFFFF"
-                />
-              </View>
-              <View
-                style={[
-                  styles.metricSolidBadge,
-                  { backgroundColor: isDry ? '#D97706' : '#16A34A' },
-                ]}
-              >
-                <Text style={styles.metricSolidBadgeText}>{isDry ? 'KERING' : 'IDEAL'}</Text>
-              </View>
-            </View>
-            <Text style={styles.metricLabel}>Kelembaban (RH)</Text>
-            <Text style={[styles.metricValue, { color: isDry ? '#B45309' : '#0F172A' }]}>
-              {hum.toFixed(1)}%
-            </Text>
-            <View style={styles.rangeBar}>
-              <View
-                style={[
-                  styles.rangeFillHum,
-                  { width: `${humPercent}%`, backgroundColor: isDry ? '#D97706' : '#0284C7' },
-                ]}
-              />
-            </View>
-            <View style={styles.rangeLabels}>
-              <Text style={styles.rangeText}>0%</Text>
-              <Text style={[styles.rangeText, { color: '#0284C7', fontWeight: '800' }]}>
-                Target 80–90%
-              </Text>
-              <Text style={styles.rangeText}>100%</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Status Pompa Misting (Hijau Emerald saat Siaga / Biru Langit saat Menyemprot) */}
-        <View
-          style={[
-            styles.pumpStatusCard,
-            {
-              backgroundColor: pumpOn ? '#0284C7' : '#16A34A',
-              borderColor: pumpOn ? '#0369A1' : '#15803D',
-              shadowColor: pumpOn ? '#0284C7' : '#16A34A',
-            },
-          ]}
-        >
-          <View style={styles.pumpLeft}>
-            <View style={styles.pumpIconCircle}>
-              <Ionicons name="water" size={18} color="#FFFFFF" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.pumpTitleWhite}>Pompa Misting</Text>
-              <Text style={styles.pumpSubWhite} numberOfLines={1}>
-                {modeKerja === 'Auto'
-                  ? `Otomatis aktif ≥ ${suhuOn.toFixed(1)}°C`
-                  : `Kontrol manual • Maks ${maksDurasi}s`}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.pumpWhiteBadge}>
+        {/* Info Status Online / Offline Perangkat IoT dari Blynk */}
+        <View style={styles.iotStatusBar}>
+          <View style={styles.iotStatusLeft}>
             <View
               style={[
-                styles.pumpStatusDot,
-                { backgroundColor: pumpOn ? '#0284C7' : '#16A34A' },
+                styles.iotIconWrap,
+                {
+                  backgroundColor:
+                    iotOnline === true ? '#16A34A' : iotOnline === false ? '#DC2626' : '#64748B',
+                },
+              ]}
+            >
+              <Ionicons
+                name="hardware-chip-outline"
+                size={16}
+                color="#FFFFFF"
+              />
+            </View>
+            <View>
+              <Text style={styles.iotTitle}>Perangkat IoT Kumbung</Text>
+              <Text style={styles.iotSub}>Status koneksi ESP32 • Blynk Cloud</Text>
+            </View>
+          </View>
+          <View
+            style={[
+              styles.iotBadge,
+              {
+                backgroundColor:
+                  iotOnline === true ? '#16A34A' : iotOnline === false ? '#DC2626' : '#64748B',
+                borderColor:
+                  iotOnline === true ? '#15803D' : iotOnline === false ? '#B91C1C' : '#475569',
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.iotDot,
+                {
+                  backgroundColor: '#FFFFFF',
+                },
               ]}
             />
             <Text
               style={[
-                styles.pumpWhiteBadgeText,
-                { color: pumpOn ? '#0369A1' : '#15803D' },
+                styles.iotBadgeText,
+                {
+                  color: '#FFFFFF',
+                },
               ]}
             >
-              {pumpOn ? 'MENYEMPROT' : 'SIAGA'}
+              {iotOnline === true ? 'ONLINE' : iotOnline === false ? 'OFFLINE' : 'MEMERIKSA'}
             </Text>
           </View>
         </View>
 
-        {/* Mode Kerja & Pompa (2 Kolom) */}
-        <View style={styles.controlGrid}>
-          <View style={styles.controlCard}>
-            <Text style={styles.controlLabel}>MODE KERJA</Text>
-            <View style={styles.segFull}>
-              <TouchableOpacity
-                style={[styles.segFullBtn, modeKerja === 'Auto' && styles.segFullBtnBrown]}
-                onPress={() => onChangeMode && onChangeMode('Auto')}
+        {/* Hero Iklim Kumbung (Clean White Card) */}
+        <View style={styles.climateHeroCard}>
+          <View style={styles.climateHeroTop}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.climateHeroTitle}>Kondisi Iklim Kumbung</Text>
+              <Text style={styles.climateHeroSub}>
+                Ideal 24–28°C • RH 80–90%
+              </Text>
+            </View>
+            <TouchableOpacity style={styles.btnHeroGhost} onPress={onNavigateKontrol}>
+              <Ionicons name="options-outline" size={13} color="#FFFFFF" />
+              <Text style={styles.btnHeroGhostText}>Atur Batas</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Smooth Circular Thermostat Gauge */}
+          <View style={styles.dialWrapper}>
+            <Svg width={206} height={188} viewBox="0 0 210 190">
+              {/* Track Latar Halus */}
+              <Path
+                d={arcPath}
+                fill="none"
+                stroke="#E2E8F0"
+                strokeWidth={15}
+                strokeLinecap="round"
+              />
+              {/* Arc Aktif */}
+              <Path
+                d={arcPath}
+                fill="none"
+                stroke={arcColor}
+                strokeWidth={15}
+                strokeLinecap="round"
+                strokeDasharray={`${activeArcLength} ${arcLength}`}
+              />
+              {/* Indikator Titik Suhu */}
+              <Circle
+                cx={pointerX}
+                cy={pointerY}
+                r={9.5}
+                fill="#FFFFFF"
+                stroke={arcColor}
+                strokeWidth={4}
+              />
+            </Svg>
+            <View style={styles.dialCenterReadout}>
+              <View
+                style={[
+                  styles.dialStatusPill,
+                  { backgroundColor: isHot ? '#DC2626' : '#16A34A' },
+                ]}
               >
-                <Text style={[styles.segFullText, modeKerja === 'Auto' && { color: '#FFFFFF' }]}>
-                  Auto
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.segFullBtn, modeKerja === 'Manual' && styles.segFullBtnBrown]}
-                onPress={() => onChangeMode && onChangeMode('Manual')}
+                <Text style={styles.dialStatusTag}>{isHot ? 'PANAS' : 'SEJUK'}</Text>
+              </View>
+              <Text style={[styles.dialTemp, { color: isHot ? '#DC2626' : '#0F172A' }]}>
+                {temp.toFixed(1)}°C
+              </Text>
+              <View
+                style={[
+                  styles.dialRhChip,
+                  { backgroundColor: isDry ? '#D97706' : '#0284C7' },
+                ]}
               >
-                <Text style={[styles.segFullText, modeKerja === 'Manual' && { color: '#FFFFFF' }]}>
-                  Manual
+                <Ionicons name="water" size={11} color="#FFFFFF" />
+                <Text style={[styles.dialDelta, { color: '#FFFFFF' }]}>
+                  RH {hum.toFixed(1)}%
                 </Text>
-              </TouchableOpacity>
+              </View>
             </View>
           </View>
 
-          <View style={styles.controlCard}>
-            <Text style={styles.controlLabel}>POMPA</Text>
-            <View style={styles.segFull}>
-              <TouchableOpacity
-                style={[styles.segFullBtn, !pumpOn && styles.segFullBtnActive]}
-                onPress={() => onTogglePump && onTogglePump(0)}
+          <View style={styles.arcScaleRow}>
+            <Text style={styles.arcScaleEdge}>20°C</Text>
+            <Text style={styles.arcScaleMid}>Target 24–28°C</Text>
+            <Text style={styles.arcScaleEdge}>32°C</Text>
+          </View>
+
+          {/* 2 Stat Tiles Tegas (Suhu & Kelembaban) */}
+          <View style={styles.heroStatsRow}>
+            <View style={styles.heroStatTile}>
+              <View style={styles.heroStatHead}>
+                <View
+                  style={[
+                    styles.heroStatIconBox,
+                    { backgroundColor: isHot ? '#DC2626' : '#EA580C' },
+                  ]}
+                >
+                  <Ionicons name="thermometer" size={15} color="#FFFFFF" />
+                </View>
+                <View
+                  style={[
+                    styles.heroStatChip,
+                    { backgroundColor: isHot ? '#DC2626' : '#16A34A' },
+                  ]}
+                >
+                  <Text style={[styles.heroStatState, { color: '#FFFFFF' }]}>
+                    {isHot ? 'Tinggi' : 'Normal'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.heroStatLabel}>Suhu Udara</Text>
+              <View style={styles.heroStatValueRow}>
+                <Text style={[styles.heroStatValue, { color: isHot ? '#DC2626' : '#0F172A' }]}>
+                  {temp.toFixed(1)}
+                </Text>
+                <Text style={styles.heroStatUnit}>°C</Text>
+              </View>
+              <View style={styles.heroBarTrack}>
+                <View
+                  style={[
+                    styles.heroBarFill,
+                    {
+                      width: `${tempPercent}%`,
+                      backgroundColor: isHot ? '#DC2626' : '#EA580C',
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.heroStatHint}>Batas pompa ≥ {suhuOn.toFixed(1)}°C</Text>
+            </View>
+
+            <View style={styles.heroStatTile}>
+              <View style={styles.heroStatHead}>
+                <View
+                  style={[
+                    styles.heroStatIconBox,
+                    { backgroundColor: isDry ? '#D97706' : '#0284C7' },
+                  ]}
+                >
+                  <Ionicons name="water" size={15} color="#FFFFFF" />
+                </View>
+                <View
+                  style={[
+                    styles.heroStatChip,
+                    { backgroundColor: isDry ? '#D97706' : '#0284C7' },
+                  ]}
+                >
+                  <Text style={[styles.heroStatState, { color: '#FFFFFF' }]}>
+                    {isDry ? 'Kering' : 'Ideal'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.heroStatLabel}>Kelembaban (RH)</Text>
+              <View style={styles.heroStatValueRow}>
+                <Text style={[styles.heroStatValue, { color: isDry ? '#B45309' : '#0F172A' }]}>
+                  {hum.toFixed(1)}
+                </Text>
+                <Text style={styles.heroStatUnit}>%</Text>
+              </View>
+              <View style={styles.heroBarTrack}>
+                <View
+                  style={[
+                    styles.heroBarFill,
+                    {
+                      width: `${humPercent}%`,
+                      backgroundColor: isDry ? '#D97706' : '#0284C7',
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.heroStatHint}>Target optimal 80–90%</Text>
+            </View>
+          </View>
+
+          {/* Insight Strip Ringkas (Hanya muncul saat Peringatan Iklim Kritis AKTIF di Akun) */}
+          {alertEnabled && (
+            <View
+              style={[
+                styles.heroInsight,
+                {
+                  backgroundColor: isHot ? '#FEE2E2' : isDry ? '#FEF3C7' : '#DCFCE7',
+                  borderColor: isHot ? '#FCA5A5' : isDry ? '#FCD34D' : '#86EFAC',
+                },
+              ]}
+            >
+              <Ionicons
+                name={isHot ? 'flame' : isDry ? 'alert-circle' : 'checkmark-circle'}
+                size={16}
+                color={isHot ? '#B91C1C' : isDry ? '#B45309' : '#15803D'}
+              />
+              <Text
+                style={[
+                  styles.heroInsightText,
+                  { color: isHot ? '#7F1D1D' : isDry ? '#78350F' : '#14532D' },
+                ]}
               >
-                <Text style={[styles.segFullText, !pumpOn && { color: '#FFFFFF' }]}>OFF</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.segFullBtn, pumpOn && styles.segFullBtnBrown]}
-                onPress={() => onTogglePump && onTogglePump(1)}
+                {isHot
+                  ? `Suhu melewati batas (${suhuOn.toFixed(1)}°C), pengembunan dibutuhkan.`
+                  : isDry
+                    ? 'Kelembaban di bawah 70%, udara kumbung agak kering.'
+                    : 'Iklim kumbung optimal untuk pertumbuhan miselium jamur.'}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {/* Kartu Terpadu Status & Kontrol Pompa Misting */}
+        <View style={styles.pumpControlHub}>
+          <View style={styles.pumpHubHeader}>
+            <View style={styles.pumpLeft}>
+              <View
+                style={[
+                  styles.pumpIconCircle,
+                  { backgroundColor: pumpOn ? '#0284C7' : '#16A34A' },
+                ]}
               >
-                <Text style={[styles.segFullText, pumpOn && { color: '#FFFFFF' }]}>ON</Text>
-              </TouchableOpacity>
+                <Ionicons
+                  name="water"
+                  size={18}
+                  color="#FFFFFF"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.pumpTitle}>Pompa Misting</Text>
+                <Text style={styles.pumpSub} numberOfLines={1}>
+                  {modeKerja === 'Auto'
+                    ? `Otomatis aktif ≥ ${suhuOn.toFixed(1)}°C`
+                    : `Kontrol manual • Maks ${maksDurasi}s`}
+                </Text>
+              </View>
+            </View>
+            <View
+              style={[
+                styles.pumpSolidBadge,
+                { backgroundColor: pumpOn ? '#0284C7' : '#16A34A' },
+              ]}
+            >
+              <View style={[styles.pumpStatusDot, { backgroundColor: '#FFFFFF' }]} />
+              <Text style={styles.pumpSolidBadgeText}>
+                {pumpOn ? 'MENYEMPROT' : 'SIAGA'}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.pumpHubDivider} />
+
+          {/* Mode Kerja & Pompa (2 Kolom) */}
+          <View style={styles.controlGrid}>
+            <View style={styles.controlCol}>
+              <Text style={styles.controlLabel}>MODE KERJA</Text>
+              <View style={styles.segFull}>
+                <TouchableOpacity
+                  style={[styles.segFullBtn, modeKerja === 'Auto' && styles.segFullBtnBrown]}
+                  onPress={() => onChangeMode && onChangeMode('Auto')}
+                >
+                  <Text style={[styles.segFullText, modeKerja === 'Auto' && { color: '#FFFFFF' }]}>
+                    Auto
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.segFullBtn, modeKerja === 'Manual' && styles.segFullBtnBrown]}
+                  onPress={() => onChangeMode && onChangeMode('Manual')}
+                >
+                  <Text style={[styles.segFullText, modeKerja === 'Manual' && { color: '#FFFFFF' }]}>
+                    Manual
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={styles.controlCol}>
+              <Text style={styles.controlLabel}>POMPA</Text>
+              <View style={styles.segFull}>
+                <TouchableOpacity
+                  style={[styles.segFullBtn, !pumpOn && styles.segFullBtnActive]}
+                  onPress={() => onTogglePump && onTogglePump(0)}
+                >
+                  <Text style={[styles.segFullText, !pumpOn && { color: '#FFFFFF' }]}>OFF</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.segFullBtn, pumpOn && styles.segFullBtnBlue]}
+                  onPress={() => onTogglePump && onTogglePump(1)}
+                >
+                  <Text style={[styles.segFullText, pumpOn && { color: '#FFFFFF' }]}>ON</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </View>
@@ -512,18 +595,17 @@ export default function KumbungScreen({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAF9' },
+  container: { flex: 1, backgroundColor: '#F2F6F3' },
   content: { paddingBottom: 28 },
   curvedHeader: {
-    backgroundColor: '#16A34A',
+    backgroundColor: '#15803D',
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 34) + 12 : 18,
-    paddingBottom: 22,
-    paddingHorizontal: 16,
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
+    paddingBottom: 38,
+    paddingHorizontal: 24,
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
     overflow: 'hidden',
     position: 'relative',
-    marginBottom: 14,
   },
   headerGlow: {
     position: 'absolute',
@@ -540,21 +622,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerBrandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
     flex: 1,
-  },
-  headerLogoImg: {
-    width: 48,
-    height: 48,
+    justifyContent: 'center',
   },
   headerBrandTitle: {
     fontFamily: FONT_FAMILY,
     fontSize: 17,
     fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: 0.1,
+    letterSpacing: 0.3,
   },
   headerGreeting: {
     fontFamily: FONT_FAMILY,
@@ -586,6 +662,70 @@ const styles = StyleSheet.create({
   },
   bodyPadding: {
     paddingHorizontal: 16,
+  },
+  iotStatusBar: {
+    marginTop: -22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    marginBottom: 14,
+    elevation: 4,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
+  },
+  iotStatusLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  iotIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iotTitle: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  iotSub: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 10.5,
+    fontWeight: '500',
+    color: '#64748B',
+    marginTop: 1,
+  },
+  iotBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  iotDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  iotBadgeText: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   pillBadge: {
     flexDirection: 'row',
@@ -663,186 +803,271 @@ const styles = StyleSheet.create({
   },
   statLabel: { fontFamily: FONT_FAMILY, fontSize: 8.5, fontWeight: '800', letterSpacing: 0.4, marginBottom: 2 },
   statVal: { fontFamily: FONT_FAMILY, fontSize: 15, fontWeight: '900', color: '#FFFFFF' },
-  summaryRow: {
+  climateHeroCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    borderWidth: 1.2,
+    borderColor: '#CBD5E1',
+    padding: 17,
+    marginBottom: 14,
+    elevation: 3,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+  },
+  climateHeroTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 12,
+    marginBottom: 4,
   },
-  summaryTitle: { flex: 1, fontFamily: FONT_FAMILY, fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  climateHeroTitle: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  climateHeroSub: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
+    marginTop: 2,
+  },
+  btnHeroGhost: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#15803D',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  btnHeroGhostText: {
+    fontFamily: FONT_FAMILY,
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
   dialWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 0,
-    marginBottom: 10,
+    marginTop: 4,
     position: 'relative',
   },
-  dialCenterCard: {
+  dialCenterReadout: {
     position: 'absolute',
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#BBF7D0',
+    top: 54,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 4,
-    shadowColor: '#16A34A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.10,
-    shadowRadius: 12,
+  },
+  arcScaleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 32,
+    marginTop: -12,
+    marginBottom: 12,
+  },
+  arcScaleEdge: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  arcScaleMid: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#15803D',
+  },
+  dialStatusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    marginBottom: 4,
   },
   dialStatusTag: {
     fontFamily: FONT_FAMILY,
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '800',
-    letterSpacing: 0.6,
-    marginBottom: 2,
+    color: '#FFFFFF',
+    letterSpacing: 0.7,
   },
-  dialTemp: { fontFamily: FONT_FAMILY, fontSize: 28, fontWeight: '900', letterSpacing: -0.5 },
-  dialDelta: { fontFamily: FONT_FAMILY, fontSize: 12, fontWeight: '800', marginTop: 3 },
-  btnBrownOutline: {
-    backgroundColor: '#DCFCE7',
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  dialTemp: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 31,
+    fontWeight: '900',
+    letterSpacing: -0.6,
+  },
+  dialRhChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
     borderRadius: 999,
+    marginTop: 4,
   },
-  btnBrownOutlineText: { fontFamily: FONT_FAMILY, color: '#15803D', fontSize: 11.5, fontWeight: '700' },
-  metricsGrid: { flexDirection: 'row', gap: 12, marginBottom: 12 },
-  metricCard: {
+  dialDelta: { fontFamily: FONT_FAMILY, fontSize: 11, fontWeight: '800' },
+  heroStatsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  heroStatTile: {
     flex: 1,
-    borderRadius: 18,
-    borderWidth: 2,
-    padding: 14,
-    elevation: 3,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.2,
+    borderColor: '#CBD5E1',
+    borderRadius: 16,
+    padding: 12,
   },
-  metricCardTop: {
+  heroStatHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
   },
-  metricIconCircle: {
+  heroStatIconBox: {
     width: 30,
     height: 30,
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  metricSolidBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+  heroStatChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
     borderRadius: 999,
   },
-  metricSolidBadgeText: {
+  heroStatLabel: {
     fontFamily: FONT_FAMILY,
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.4,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#334155',
   },
-  metricLabel: { fontFamily: FONT_FAMILY, fontSize: 12, color: '#475569', fontWeight: '700' },
-  metricValue: {
+  heroStatState: {
     fontFamily: FONT_FAMILY,
-    fontSize: 26,
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  heroStatValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 2,
+    marginTop: 2,
+    marginBottom: 7,
+  },
+  heroStatValue: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 24,
     fontWeight: '900',
     letterSpacing: -0.5,
-    marginTop: 2,
-    marginBottom: 8,
   },
-  rangeBar: {
-    height: 8,
-    backgroundColor: 'rgba(15, 23, 42, 0.08)',
+  heroStatUnit: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  heroBarTrack: {
+    height: 7,
+    backgroundColor: '#E2E8F0',
     borderRadius: 999,
     overflow: 'hidden',
-    marginBottom: 5,
+    marginBottom: 6,
   },
-  rangeFillTemp: { height: '100%', borderRadius: 999 },
-  rangeFillHum: { height: '100%', borderRadius: 999 },
-  rangeLabels: { flexDirection: 'row', justifyContent: 'space-between' },
-  rangeText: { fontFamily: FONT_FAMILY, fontSize: 9.5, color: '#64748B', fontWeight: '600' },
-  pumpStatusCard: {
+  heroBarFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  heroStatHint: {
+    fontFamily: FONT_FAMILY,
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  heroInsight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  heroInsightText: {
+    flex: 1,
+    fontFamily: FONT_FAMILY,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  pumpControlHub: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 15,
+    marginBottom: 14,
+    elevation: 2,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+  },
+  pumpHubHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 10,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    padding: 14,
-    marginBottom: 12,
-    elevation: 3,
-    shadowColor: '#16A34A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.14,
-    shadowRadius: 10,
   },
-  pumpWhiteBadge: {
+  pumpHubDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+    marginVertical: 13,
+  },
+  pumpSolidBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6.5,
     borderRadius: 999,
   },
   pumpStatusDot: { width: 7, height: 7, borderRadius: 4 },
-  pumpWhiteBadgeText: {
+  pumpSolidBadgeText: {
     fontFamily: FONT_FAMILY,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 0.3,
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
   },
-  pumpLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  pumpLeft: { flexDirection: 'row', alignItems: 'center', gap: 11, flex: 1 },
   pumpIconCircle: {
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pumpTitleWhite: { fontFamily: FONT_FAMILY, fontSize: 14.5, fontWeight: '800', color: '#FFFFFF' },
-  pumpSubWhite: { fontFamily: FONT_FAMILY, fontSize: 12, color: 'rgba(255, 255, 255, 0.92)', marginTop: 2, fontWeight: '600' },
-  pumpTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pumpTitle: { fontFamily: FONT_FAMILY, fontSize: 13.5, fontWeight: '800', color: '#0F172A' },
-  miniPillBrown: {
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  miniPillBrownText: { fontFamily: FONT_FAMILY, fontSize: 9, fontWeight: '800', color: '#16A34A' },
-  pumpSub: { fontFamily: FONT_FAMILY, fontSize: 10.5, color: '#64748B', marginTop: 2 },
+  pumpTitle: { fontFamily: FONT_FAMILY, fontSize: 14.5, fontWeight: '800', color: '#0F172A' },
+  pumpSub: { fontFamily: FONT_FAMILY, fontSize: 11.5, color: '#475569', marginTop: 2, fontWeight: '600' },
   controlGrid: {
     flexDirection: 'row',
     gap: 12,
   },
-  controlCard: {
+  controlCol: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    padding: 13,
-    elevation: 2,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
   },
   controlLabel: {
     fontFamily: FONT_FAMILY,
     fontSize: 10.5,
     fontWeight: '800',
-    color: '#0F172A',
+    color: '#475569',
     letterSpacing: 0.4,
     marginBottom: 4,
   },
@@ -852,24 +1077,25 @@ const styles = StyleSheet.create({
     padding: 4,
     borderRadius: 12,
     gap: 4,
-    marginTop: 6,
+    marginTop: 4,
   },
   segFullBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
   segFullBtnActive: { backgroundColor: '#1E293B' },
   segFullBtnBrown: { backgroundColor: '#16A34A' },
+  segFullBtnBlue: { backgroundColor: '#0284C7' },
   segFullText: { fontFamily: FONT_FAMILY, fontSize: 12, fontWeight: '800', color: '#475569' },
   chartCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#E2E8F0',
     padding: 14,
     marginTop: 12,
-    elevation: 3,
+    elevation: 2,
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
   chartHeader: {
     flexDirection: 'row',
@@ -918,10 +1144,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    backgroundColor: '#F0FDF4',
+    backgroundColor: '#F8FAFC',
     borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#BBF7D0',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     paddingHorizontal: 12,
     paddingTop: 14,
     paddingBottom: 10,

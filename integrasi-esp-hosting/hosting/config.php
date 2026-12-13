@@ -12,8 +12,9 @@ define('DB_USER', 'trplabco_jamur');
 define('DB_PASS', 'rasyidoaoe26'); 
 define('DB_NAME', 'trplabco_kumbung_jamur_klp_6');
 
-// 2. Keamanan API & Perangkat Default
+// 2. Keamanan API, Kode Subscribe, & Perangkat Default
 define('SECRET_API_KEY', 'KUMBUNG_JAMUR_SECRET_KEY_123');
+define('SUBSCRIPTION_CODE', 'TANIJAMUR6');
 define('DEFAULT_DEVICE_UID', 'KMB-06');
 
 // 3. Integrasi Blynk IoT Cloud

@@ -17,6 +17,9 @@
  * - V2 : Kelembaban Udara (%)            [Gauge / Value Display]
  * - V3 : Mode Kerja (0 = Auto, 1 = Manual) [Switch Widget]
  * - V4 : Misting Control / Pompa (0 = OFF, 1 = ON) [Switch Widget]
+ * - V5 : Batas Suhu ON (°C, contoh 28.0)    [Double / Slider]
+ * - V6 : Batas Suhu OFF (°C, contoh 26.0)   [Double / Slider]
+ * - V7 : Maks Durasi Semprot (detik, 5-3600)[Integer / Slider]
  * ======================================================================================
  */
 
@@ -31,6 +34,7 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <BlynkSimpleEsp32.h>
+#include <Preferences.h>
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
 
@@ -51,13 +55,15 @@ const char* hostingApiKey = "KUMBUNG_JAMUR_SECRET_KEY_123";
 #define RELAY_ON      HIGH    // HIGH = Relay ON (Pompa Menyala)
 #define RELAY_OFF     LOW     // LOW  = Relay OFF (Pompa Mati)
 
-// --- 4. AMBANG BATAS SUHU KUMBUNG JAMUR ---
-const float TEMP_HOT_LIMIT  = 28.0;  // Suhu >= 28.0°C -> Pompa ON
-const float TEMP_COOL_LIMIT = 26.0;  // Suhu <= 26.0°C -> Pompa OFF
+// --- 4. AMBANG BATAS SUHU KUMBUNG JAMUR (DINAMIS VIA BLYNK V5 & V6) ---
+float tempHotLimit  = 28.0;  // Suhu >= tempHotLimit -> Pompa ON
+float tempCoolLimit = 26.0;  // Suhu <= tempCoolLimit -> Pompa OFF
 
-// --- 5. TIMER FAIL-SAFE & JEDA COOLDOWN ---
-const unsigned long MAX_MIST_DURATION = 60000;  // Maksimal semprot 60 detik (1 menit)
-const unsigned long MIST_COOLDOWN     = 30000;  // Jeda aman 30 detik (anti busuk baglog)
+// --- 5. TIMER FAIL-SAFE & JEDA COOLDOWN (DINAMIS VIA BLYNK V7) ---
+unsigned long maxMistDuration       = 60000;  // Maksimal semprot (default 60 detik)
+const unsigned long MIST_COOLDOWN   = 30000;  // Jeda aman 30 detik (anti busuk baglog)
+
+Preferences prefs;
 
 DHT dht(DHTPIN, DHTTYPE);
 LiquidCrystal_I2C lcd(0x27, 16, 2); // Alamat I2C default 0x27 (atau 0x3F)
@@ -155,9 +161,9 @@ void updateLCD() {
       lcd.print("d  ");
     } else {
       if (Blynk.connected()) {
-        lcd.print(currentTemp >= TEMP_HOT_LIMIT ? "ONLINE | PANAS  " : "ONLINE | SEJUK  ");
+        lcd.print(currentTemp >= tempHotLimit ? "ONLINE | PANAS  " : "ONLINE | SEJUK  ");
       } else {
-        lcd.print(currentTemp >= TEMP_HOT_LIMIT ? "OFFLINE| PANAS  " : "OFFLINE| SEJUK  ");
+        lcd.print(currentTemp >= tempHotLimit ? "OFFLINE| PANAS  " : "OFFLINE| SEJUK  ");
       }
     }
   }
@@ -203,10 +209,10 @@ void readSensorAndControl() {
   if (!manualOverride) {
     unsigned long now = millis();
 
-    // 1. Pemicu Suhu Panas (>= 28.0°C)
-    if (currentTemp >= TEMP_HOT_LIMIT) {
+    // 1. Pemicu Suhu Panas (>= tempHotLimit)
+    if (currentTemp >= tempHotLimit) {
       if (!isMistingActive && (now - lastMistStopTime >= MIST_COOLDOWN || lastMistStopTime == 0)) {
-        startMisting("Otomasi: Suhu Panas >= 28.0°C");
+        startMisting("Otomasi: Suhu Melewati Batas ON");
       } else if (!isMistingActive) {
         unsigned long sisaCD = (MIST_COOLDOWN - (now - lastMistStopTime)) / 1000;
         Serial.print("[COOLDOWN] Menunggu jeda aman baglog: ");
@@ -214,14 +220,14 @@ void readSensorAndControl() {
       }
     }
 
-    // 2. Suhu Sudah Sejuk Kembali (<= 26.0°C)
-    if (isMistingActive && currentTemp <= TEMP_COOL_LIMIT) {
-      stopMisting("Otomasi: Suhu Sejuk <= 26.0°C");
+    // 2. Suhu Sudah Sejuk Kembali (<= tempCoolLimit)
+    if (isMistingActive && currentTemp <= tempCoolLimit) {
+      stopMisting("Otomasi: Suhu Mencapai Batas OFF");
     }
 
-    // 3. Fail-Safe Batas Waktu 60 Detik (Proteksi Baglog)
-    if (isMistingActive && (now - mistStartTime >= MAX_MIST_DURATION)) {
-      stopMisting("Fail-Safe: Batas 60 Detik Tercapai");
+    // 3. Fail-Safe Batas Waktu Maksimal Semprot (Proteksi Baglog)
+    if (isMistingActive && (now - mistStartTime >= maxMistDuration)) {
+      stopMisting("Fail-Safe: Batas Durasi Tercapai");
     }
   }
 
@@ -245,7 +251,7 @@ BLYNK_WRITE(V3) {
   } else {
     manualOverride = false;
     Serial.println("[BLYNK V3] Mode Kerja -> AUTO");
-    if (isMistingActive && currentTemp < TEMP_HOT_LIMIT) {
+    if (isMistingActive && currentTemp < tempHotLimit) {
       stopMisting("Pindah ke Mode AUTO & Suhu Aman");
     }
   }
@@ -265,12 +271,40 @@ BLYNK_WRITE(V4) {
   }
 }
 
-// Sinkronisasi status tombol saat HP / ESP32 terhubung
+// --- 10C. PENGATURAN BATAS SUHU & DURASI DARI HP (V5, V6, V7) ---
+BLYNK_WRITE(V5) {
+  float val = param.asFloat();
+  if (val >= 20.0 && val <= 35.0 && val > tempCoolLimit) {
+    tempHotLimit = val;
+    prefs.putFloat("suhuOn", tempHotLimit);
+    Serial.print("[BLYNK V5] Batas Suhu ON -> "); Serial.print(tempHotLimit, 1); Serial.println(" °C");
+  }
+}
+
+BLYNK_WRITE(V6) {
+  float val = param.asFloat();
+  if (val >= 18.0 && val <= 34.0 && val < tempHotLimit) {
+    tempCoolLimit = val;
+    prefs.putFloat("suhuOff", tempCoolLimit);
+    Serial.print("[BLYNK V6] Batas Suhu OFF -> "); Serial.print(tempCoolLimit, 1); Serial.println(" °C");
+  }
+}
+
+BLYNK_WRITE(V7) {
+  int durSec = param.asInt();
+  if (durSec >= 5 && durSec <= 3600) {
+    maxMistDuration = (unsigned long)durSec * 1000UL;
+    prefs.putULong("maksDur", (unsigned long)durSec);
+    Serial.print("[BLYNK V7] Maks Durasi Semprot -> "); Serial.print(durSec); Serial.println(" detik");
+  }
+}
+
+// Sinkronisasi status tombol & batas suhu saat HP / ESP32 terhubung
 BLYNK_CONNECTED() {
-  Blynk.syncVirtual(V3, V4);
+  Blynk.syncVirtual(V3, V4, V5, V6, V7);
   Blynk.virtualWrite(V1, currentTemp);
   Blynk.virtualWrite(V2, currentHumidity);
-  Serial.println("[BLYNK] Sinkronisasi data V1-V4 selesai.");
+  Serial.println("[BLYNK] Sinkronisasi data V1-V7 selesai.");
 }
 
 // --- 10B. KIRIM DATA SUHU & KELEMBABAN KE DATABASE HOSTING (TIAP 30 DETIK) ---
@@ -315,6 +349,12 @@ void setup() {
 
   pinMode(RELAY_PIN, OUTPUT);
   digitalWrite(RELAY_PIN, RELAY_OFF);
+
+  // Muat batas suhu & durasi tersimpan dari memori flash ESP32
+  prefs.begin("kumbung", false);
+  tempHotLimit = prefs.getFloat("suhuOn", 28.0);
+  tempCoolLimit = prefs.getFloat("suhuOff", 26.0);
+  maxMistDuration = prefs.getULong("maksDur", 60) * 1000UL;
 
   Wire.begin(21, 22); // SDA = GPIO 21, SCL = GPIO 22
   lcd.init();

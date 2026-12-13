@@ -2,6 +2,8 @@ package com.klp6.smartkumbungjamur
 
 import android.os.Build
 import android.os.Bundle
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -17,6 +19,16 @@ class MainActivity : ReactActivity() {
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
     super.onCreate(null)
+
+    val contentView = findViewById<android.view.View>(android.R.id.content)
+    contentView.setBackgroundColor(android.graphics.Color.parseColor("#F8FAF9"))
+    ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, windowInsets ->
+      val navInsets = windowInsets.getInsets(WindowInsetsCompat.Type.navigationBars())
+      val imeInsets = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+      val bottomPad = maxOf(navInsets.bottom, imeInsets.bottom)
+      view.setPadding(0, 0, 0, bottomPad)
+      windowInsets
+    }
   }
 
   /**

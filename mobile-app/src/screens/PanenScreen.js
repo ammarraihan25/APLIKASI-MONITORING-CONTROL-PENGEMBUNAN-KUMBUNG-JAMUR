@@ -8,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   Alert,
-  Share,
   Platform,
   StatusBar,
 } from 'react-native';
@@ -81,47 +80,6 @@ export default function PanenScreen({
 
   const visibleLogs = getFilteredHarvests();
 
-  const handleDownloadCsv = async () => {
-    const lines = [
-      '=== LAPORAN PANEN HARIAN TANI JAMUR ===',
-      `Petani,${user?.nama || 'Petani Jamur'} (@${user?.username || 'petani'})`,
-      '',
-      'Tanggal,Berat (kg),Kualitas,Catatan',
-      ...visibleLogs.map(
-        (h) => `"${h.tanggal}",${h.berat_kg},"${h.kualitas}","${(h.catatan || '').replace(/"/g, "'")}"`
-      ),
-      '',
-      'RIWAYAT SENSOR TERKINI',
-      'Waktu (WIB),Suhu (C),Kelembaban (%),Status Pompa',
-      ...dbHistory.map(
-        (r) => `"${r.jam_wib || ''}",${r.suhu_celsius},${r.kelembaban_rh},"${r.status_pompa || ''}"`
-      ),
-    ];
-    const csv = lines.join('\n');
-
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `laporan_panen_jamur_${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      return;
-    }
-
-    try {
-      await Share.share({
-        title: 'Laporan Panen Harian Tani Jamur',
-        message: csv,
-      });
-    } catch (_) {
-      Alert.alert('Info', 'Gagal mengekspor laporan.');
-    }
-  };
-
   const getQualityBadgeStyle = (k) => {
     if (k === 'Super') return { bg: '#16A34A' };
     if (k === 'Grade A') return { bg: '#0284C7' };
@@ -129,17 +87,12 @@ export default function PanenScreen({
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Curved Brown Header */}
+    <View style={styles.container}>
+      {/* Curved Emerald Header (Selaras dengan Menu Kumbung) */}
       <View style={styles.curvedHeader}>
         <View style={styles.headerGlow} />
         <View style={styles.headerTopRow}>
           <View style={styles.headerBrandRow}>
-            <Image
-              source={require('../../assets/img/logo-kumbung-header.png')}
-              style={styles.headerLogoImg}
-              resizeMode="contain"
-            />
             <View>
               <Text style={styles.headerBrandTitle}>LAPORAN PANEN</Text>
               <Text style={styles.headerGreeting}>Catatan &amp; Database Panen Harian</Text>
@@ -149,43 +102,62 @@ export default function PanenScreen({
       </View>
 
       <View style={styles.bodyPadding}>
-        {/* Ringkasan Panen (3 Tile Visual) */}
+        {/* Ringkasan Panen (Clean White + Aksen Tegas) */}
         <View style={styles.heroCard}>
           <View style={styles.heroHeaderRow}>
             <View style={styles.heroTitleLeft}>
               <View style={styles.heroIconWrap}>
                 <Ionicons name="basket" size={16} color="#FFFFFF" />
               </View>
-              <Text style={styles.heroTitle}>Ringkasan Panen</Text>
+              <View>
+                <Text style={styles.heroTitle}>Ringkasan Panen</Text>
+                <Text style={styles.heroSub}>Rekap hasil panen kumbung jamur</Text>
+              </View>
             </View>
-            <TouchableOpacity style={styles.csvBtn} onPress={handleDownloadCsv}>
-              <Ionicons name="download-outline" size={13} color="#FFFFFF" />
-              <Text style={styles.csvBtnText}>Unduh CSV</Text>
-            </TouchableOpacity>
+            <View style={styles.heroCountPill}>
+              <Text style={styles.heroCountText}>{harvestLogs.length} DATA</Text>
+            </View>
           </View>
 
           <View style={styles.statGrid}>
-            <View style={[styles.statTile, { backgroundColor: '#16A34A' }]}>
-              <View style={styles.tileGlow} />
-              <Text style={[styles.statLabel, { color: '#DCFCE7' }]}>TERAKHIR</Text>
-              <Text style={styles.statVal}>{latestKg.toFixed(1)} kg</Text>
+            <View style={styles.statTile}>
+              <View style={[styles.statIconBox, { backgroundColor: '#16A34A' }]}>
+                <Ionicons name="leaf" size={14} color="#FFFFFF" />
+              </View>
+              <Text style={styles.statLabel}>TERAKHIR</Text>
+              <View style={styles.statValRow}>
+                <Text style={styles.statVal}>{latestKg.toFixed(1)}</Text>
+                <Text style={styles.statUnit}>kg</Text>
+              </View>
             </View>
-            <View style={[styles.statTile, { backgroundColor: '#0284C7' }]}>
-              <View style={styles.tileGlow} />
-              <Text style={[styles.statLabel, { color: '#E0F2FE' }]}>TOTAL</Text>
-              <Text style={styles.statVal}>{totalKg.toFixed(1)} kg</Text>
+
+            <View style={styles.statTile}>
+              <View style={[styles.statIconBox, { backgroundColor: '#0284C7' }]}>
+                <Ionicons name="layers" size={14} color="#FFFFFF" />
+              </View>
+              <Text style={styles.statLabel}>TOTAL PANEN</Text>
+              <View style={styles.statValRow}>
+                <Text style={styles.statVal}>{totalKg.toFixed(1)}</Text>
+                <Text style={styles.statUnit}>kg</Text>
+              </View>
             </View>
-            <View style={[styles.statTile, { backgroundColor: '#0F766E' }]}>
-              <View style={styles.tileGlow} />
-              <Text style={[styles.statLabel, { color: '#CCFBF1' }]}>CATATAN</Text>
-              <Text style={styles.statVal}>{harvestLogs.length}x</Text>
+
+            <View style={styles.statTile}>
+              <View style={[styles.statIconBox, { backgroundColor: '#EA580C' }]}>
+                <Ionicons name="calendar" size={14} color="#FFFFFF" />
+              </View>
+              <Text style={styles.statLabel}>CATATAN</Text>
+              <View style={styles.statValRow}>
+                <Text style={styles.statVal}>{harvestLogs.length}</Text>
+                <Text style={styles.statUnit}>x</Text>
+              </View>
             </View>
           </View>
         </View>
 
         {/* Form Input Panen Harian */}
         <View style={styles.formCard}>
-          <Text style={styles.formTitle}>Input Panen Harian</Text>
+          <Text style={[styles.formTitle, { marginBottom: 11 }]}>Input Panen Harian</Text>
 
           <View style={styles.inputRowTwo}>
             <View style={{ width: 96 }}>
@@ -206,11 +178,14 @@ export default function PanenScreen({
                 style={[styles.inputBox, { width: '100%', minWidth: 0 }]}
                 value={catatanInput}
                 onChangeText={setCatatanInput}
+                placeholder="Contoh: Panen pagi rak A"
+                placeholderTextColor="#94A3B8"
               />
             </View>
           </View>
 
           <TouchableOpacity style={styles.saveBtnFull} onPress={handleSimpan}>
+            <Ionicons name="checkmark-circle" size={17} color="#FFFFFF" />
             <Text style={styles.saveBtnText}>Simpan Panen</Text>
           </TouchableOpacity>
         </View>
@@ -247,7 +222,7 @@ export default function PanenScreen({
             <Text style={[styles.th, { flex: 1.6 }]}>CATATAN</Text>
           </View>
 
-          <ScrollView style={styles.tableScroll} nestedScrollEnabled showsVerticalScrollIndicator>
+          <ScrollView style={styles.tableScroll} showsVerticalScrollIndicator>
             {visibleLogs.map((row, idx) => (
               <View
                 key={`${rangeTab}-${row.tanggal}-${idx}`}
@@ -265,20 +240,20 @@ export default function PanenScreen({
           </ScrollView>
         </View>
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAF9' },
+  container: { flex: 1, backgroundColor: '#F4F7F5' },
   content: { paddingBottom: 28 },
   curvedHeader: {
-    backgroundColor: '#16A34A',
+    backgroundColor: '#15803D',
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 34) + 12 : 18,
-    paddingBottom: 56,
-    paddingHorizontal: 16,
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
+    paddingBottom: 38,
+    paddingHorizontal: 24,
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -297,18 +272,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerBrandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
     flex: 1,
+    justifyContent: 'center',
   },
-  headerLogoImg: { width: 48, height: 48 },
   headerBrandTitle: {
     fontFamily: FONT_FAMILY,
     fontSize: 17,
     fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
   headerGreeting: {
     fontFamily: FONT_FAMILY,
@@ -317,19 +289,19 @@ const styles = StyleSheet.create({
     color: '#DCFCE7',
     marginTop: 2,
   },
-  bodyPadding: { paddingHorizontal: 16 },
+  bodyPadding: { flex: 1, paddingHorizontal: 16, paddingBottom: 10 },
   heroCard: {
-    marginTop: -38,
+    marginTop: -22,
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: '#BBF7D0',
+    borderRadius: 20,
+    borderWidth: 1.2,
+    borderColor: '#CBD5E1',
     padding: 15,
     elevation: 4,
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
     marginBottom: 14,
   },
   heroHeaderRow: {
@@ -338,8 +310,66 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
   },
-  heroTitleLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heroTitleLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   heroIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#15803D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroTitle: { fontFamily: FONT_FAMILY, fontSize: 15.5, fontWeight: '800', color: '#0F172A' },
+  heroSub: { fontFamily: FONT_FAMILY, fontSize: 10.5, fontWeight: '600', color: '#475569', marginTop: 1 },
+  heroCountPill: {
+    backgroundColor: '#15803D',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  heroCountText: { fontFamily: FONT_FAMILY, fontSize: 10, fontWeight: '800', color: '#FFFFFF', letterSpacing: 0.4 },
+  statGrid: { flexDirection: 'row', gap: 9 },
+  statTile: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.2,
+    borderColor: '#CBD5E1',
+    borderRadius: 15,
+    paddingVertical: 11,
+    paddingHorizontal: 9,
+  },
+  statIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 7,
+  },
+  statLabel: { fontFamily: FONT_FAMILY, fontSize: 9.5, fontWeight: '800', color: '#334155', letterSpacing: 0.3, marginBottom: 2 },
+  statValRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
+  statVal: { fontFamily: FONT_FAMILY, fontSize: 18, fontWeight: '900', color: '#0F172A', letterSpacing: -0.3 },
+  statUnit: { fontFamily: FONT_FAMILY, fontSize: 11, fontWeight: '800', color: '#475569' },
+  formCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1.2,
+    borderColor: '#CBD5E1',
+    padding: 15,
+    marginBottom: 14,
+    elevation: 2,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+  },
+  formHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginBottom: 11,
+  },
+  formIconWrap: {
     width: 30,
     height: 30,
     borderRadius: 9,
@@ -347,60 +377,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroTitle: { fontFamily: FONT_FAMILY, fontSize: 15.5, fontWeight: '800', color: '#0F172A' },
-  csvBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#16A34A',
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  csvBtnText: { fontFamily: FONT_FAMILY, fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
-  statGrid: { flexDirection: 'row', gap: 9 },
-  statTile: {
-    flex: 1,
-    borderRadius: 15,
-    paddingVertical: 11,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  tileGlow: {
-    position: 'absolute',
-    top: -14,
-    right: -14,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-  },
-  statLabel: { fontFamily: FONT_FAMILY, fontSize: 8.5, fontWeight: '800', letterSpacing: 0.4, marginBottom: 2 },
-  statVal: { fontFamily: FONT_FAMILY, fontSize: 16, fontWeight: '900', color: '#FFFFFF' },
-  formCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    padding: 14,
-    marginBottom: 14,
-    elevation: 3,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-  },
-  formTitle: { fontFamily: FONT_FAMILY, fontSize: 14.5, fontWeight: '800', color: '#0F172A', marginBottom: 10 },
-  inputRowTwo: { flexDirection: 'row', gap: 10, marginBottom: 10 },
-  inputLabel: { fontFamily: FONT_FAMILY, fontSize: 9.5, fontWeight: '800', color: '#64748B', letterSpacing: 0.4, marginBottom: 5 },
+  formTitle: { fontFamily: FONT_FAMILY, fontSize: 14.5, fontWeight: '800', color: '#0F172A' },
+  inputRowTwo: { flexDirection: 'row', gap: 10, marginBottom: 11 },
+  inputLabel: { fontFamily: FONT_FAMILY, fontSize: 10, fontWeight: '800', color: '#334155', letterSpacing: 0.4, marginBottom: 5 },
   inputBox: {
-    height: 40,
+    height: 42,
     backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
+    borderWidth: 1.2,
     borderColor: '#CBD5E1',
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 11,
     fontFamily: FONT_FAMILY,
     fontSize: 13.5,
@@ -417,27 +402,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kualitasBtnActive: { backgroundColor: '#16A34A', borderColor: '#16A34A' },
+  kualitasBtnActive: { backgroundColor: '#15803D', borderColor: '#15803D' },
   kualitasText: { fontFamily: FONT_FAMILY, fontSize: 10.5, fontWeight: '800', color: '#334155' },
   saveBtnFull: {
-    height: 42,
-    backgroundColor: '#16A34A',
+    height: 43,
+    backgroundColor: '#15803D',
     borderRadius: 12,
+    flexDirection: 'row',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
   saveBtnText: { fontFamily: FONT_FAMILY, fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
   tableCard: {
+    flex: 1,
+    minHeight: 160,
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    padding: 14,
-    elevation: 3,
+    borderRadius: 20,
+    borderWidth: 1.2,
+    borderColor: '#CBD5E1',
+    padding: 15,
+    elevation: 2,
     shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
   tableHeaderRow: {
     flexDirection: 'row',
@@ -455,7 +444,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   rangeTabBtn: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 7 },
-  rangeTabBtnActive: { backgroundColor: '#16A34A' },
+  rangeTabBtnActive: { backgroundColor: '#15803D' },
   rangeTabText: { fontFamily: FONT_FAMILY, fontSize: 10, fontWeight: '700', color: '#475569' },
   rangeTabTextActive: { color: '#FFFFFF' },
   tableHead: {
@@ -465,8 +454,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
   },
-  th: { fontFamily: FONT_FAMILY, fontSize: 10, fontWeight: '800', color: '#475569' },
-  tableScroll: { maxHeight: 220 },
+  th: { fontFamily: FONT_FAMILY, fontSize: 10, fontWeight: '800', color: '#334155' },
+  tableScroll: { flex: 1 },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -476,7 +465,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E2E8F0',
   },
   cellDate: { fontFamily: FONT_FAMILY, fontSize: 11.5, fontWeight: '700', color: '#334155' },
-  cellWeight: { fontFamily: FONT_FAMILY, fontSize: 12.5, fontWeight: '800', color: '#16A34A' },
+  cellWeight: { fontFamily: FONT_FAMILY, fontSize: 12.5, fontWeight: '800', color: '#15803D' },
   cellNote: { fontFamily: FONT_FAMILY, fontSize: 11.5, fontWeight: '600', color: '#475569', paddingRight: 6 },
   mutuPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
   mutuPillText: { fontFamily: FONT_FAMILY, fontSize: 9.5, fontWeight: '800', color: '#FFFFFF' },

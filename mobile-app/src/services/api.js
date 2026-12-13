@@ -22,9 +22,15 @@ export async function loginPetani(username, password) {
     if (res.ok && data.ok) {
       return { ok: true, user: data.user, source: 'mysql' };
     }
-    if (res.status === 401) {
-      return { ok: false, message: data.message || 'Username atau password salah!' };
+    if (data && data.needs_activation) {
+      return {
+        ok: false,
+        needs_activation: true,
+        username: data.username || username,
+        message: data.message || 'Akun belum diaktivasi.',
+      };
     }
+    return { ok: false, message: (data && data.message) || 'Username atau password salah!' };
   } catch (_) {
     // Fallback offline jika server hosting sedang tidak terjangkau
   }
@@ -43,7 +49,63 @@ export async function loginPetani(username, password) {
       },
     };
   }
-  return { ok: false, message: 'Username atau password salah!' };
+  return { ok: false, message: 'Gagal terhubung ke server atau username/password salah!' };
+}
+
+export async function registerPetani({ nama_lengkap, username, password }) {
+  try {
+    const res = await fetch(`${HOSTING_API_URL}?action=register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nama_lengkap, username, password }),
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      return {
+        ok: true,
+        needs_activation: Boolean(data.needs_activation),
+        username: data.username || username,
+        message: data.message,
+      };
+    }
+    return { ok: false, message: (data && data.message) || 'Gagal mendaftar akun.' };
+  } catch (_) {
+    return { ok: false, message: 'Tidak dapat terhubung ke server hosting.' };
+  }
+}
+
+export async function activatePetani({ username, code }) {
+  try {
+    const res = await fetch(`${HOSTING_API_URL}?action=activate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, code }),
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      return { ok: true, user: data.user, message: data.message };
+    }
+    return { ok: false, message: (data && data.message) || 'Kode rahasia salah!' };
+  } catch (_) {
+    return { ok: false, message: 'Tidak dapat terhubung ke server hosting.' };
+  }
+}
+
+export async function resetPasswordPetani({ username, code, new_password }) {
+  try {
+    const res = await fetch(`${HOSTING_API_URL}?action=reset_password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, code, new_password }),
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      return { ok: true, message: data.message };
+    }
+    return { ok: false, message: (data && data.message) || 'Gagal mereset password.' };
+  } catch (_) {
+    return { ok: false, message: 'Tidak dapat terhubung ke server hosting.' };
+  }
 }
 
 export async function updateAccountHosting(payload) {
@@ -111,20 +173,25 @@ function isTokenValid(token) {
 }
 
 /**
- * Baca status Mode Kerja (V3: 0=Auto, 1=Manual) & Pompa (V4: 0=OFF, 1=ON) langsung dari Blynk Cloud
+ * Baca status Mode Kerja (V3), Pompa (V4), & status Online/Offline hardware langsung dari Blynk Cloud
  */
 export async function fetchBlynkState(token) {
   if (!isTokenValid(token)) return { ok: false };
   try {
-    const res = await fetch(
-      `${BLYNK_BASE_URL}/get?token=${encodeURIComponent(token)}&v3&v4`
-    );
-    if (!res.ok) return { ok: false };
-    const data = await res.json();
+    const [resPins, resConn] = await Promise.all([
+      fetch(`${BLYNK_BASE_URL}/get?token=${encodeURIComponent(token)}&v3&v4`),
+      fetch(`${BLYNK_BASE_URL}/isHardwareConnected?token=${encodeURIComponent(token)}`),
+    ]);
+    const data = resPins.ok ? await resPins.json() : null;
+    const connText = resConn.ok ? (await resConn.text()).trim().toLowerCase() : '';
+    const deviceOnline = connText === 'true' ? true : connText === 'false' ? false : null;
+
+    if (!data && deviceOnline === null) return { ok: false };
     return {
       ok: true,
-      modeManual: Number(data?.v3) === 1,
-      pumpOn: Number(data?.v4) === 1,
+      modeManual: data ? Number(data?.v3) === 1 : undefined,
+      pumpOn: data ? Number(data?.v4) === 1 : undefined,
+      deviceOnline,
     };
   } catch (_) {
     return { ok: false };
@@ -140,6 +207,24 @@ export async function setModeBlynk(token, isManual) {
     const res = await fetch(
       `${BLYNK_BASE_URL}/update?token=${encodeURIComponent(token)}&v3=${isManual ? 1 : 0}`
     );
+    return { ok: res.ok };
+  } catch (_) {
+    return { ok: false };
+  }
+}
+
+/**
+ * Kirim perubahan Batas Suhu ON (V5), Suhu OFF (V6), & Maks Durasi (V7) ke ESP32 via Blynk
+ */
+export async function syncThresholdsBlynk(token, { suhuOn, suhuOff, maksDurasi }) {
+  if (!isTokenValid(token)) return { ok: false };
+  try {
+    const url =
+      `${BLYNK_BASE_URL}/update?token=${encodeURIComponent(token)}` +
+      `&v5=${encodeURIComponent(suhuOn)}` +
+      `&v6=${encodeURIComponent(suhuOff)}` +
+      `&v7=${encodeURIComponent(maksDurasi)}`;
+    const res = await fetch(url);
     return { ok: res.ok };
   } catch (_) {
     return { ok: false };

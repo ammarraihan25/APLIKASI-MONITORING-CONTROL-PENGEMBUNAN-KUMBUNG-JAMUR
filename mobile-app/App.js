@@ -17,6 +17,7 @@ import {
   controlPumpBlynk,
   fetchBlynkState,
   setModeBlynk,
+  syncThresholdsBlynk,
   updateAccountHosting,
   saveHarvestHosting,
 } from './src/services/api';
@@ -28,6 +29,7 @@ export default function App() {
   // Koneksi Backend Hybrid: DB Hosting (Data Suhu & Akun) + Blynk (Kontrol V4)
   const [blynkToken, setBlynkToken] = useState(DEFAULT_BLYNK_TOKEN);
   const [dbConnected, setDbConnected] = useState(false);
+  const [iotOnline, setIotOnline] = useState(null);
 
   // State Data Sensor & Kontrol Kumbung
   const [temp, setTemp] = useState(26.4);
@@ -86,12 +88,19 @@ export default function App() {
       }
     }
 
-    // Sinkronkan Mode Kerja (V3) & Pompa (V4) langsung dari Blynk Cloud agar sama dengan dashboard Blynk
-    if (Date.now() - lastControlAtRef.current > 10000) {
-      const blynkState = await fetchBlynkState(blynkToken);
-      if (blynkState && blynkState.ok) {
-        setModeKerja(blynkState.modeManual ? 'Manual' : 'Auto');
-        setPumpOn(blynkState.pumpOn);
+    // Sinkronkan Mode Kerja (V3), Pompa (V4), & status Online/Offline ESP32 dari Blynk Cloud
+    const blynkState = await fetchBlynkState(blynkToken);
+    if (blynkState && blynkState.ok) {
+      if (blynkState.deviceOnline !== null && blynkState.deviceOnline !== undefined) {
+        setIotOnline(blynkState.deviceOnline);
+      }
+      if (Date.now() - lastControlAtRef.current > 10000) {
+        if (typeof blynkState.modeManual === 'boolean') {
+          setModeKerja(blynkState.modeManual ? 'Manual' : 'Auto');
+        }
+        if (typeof blynkState.pumpOn === 'boolean') {
+          setPumpOn(blynkState.pumpOn);
+        }
       }
     }
 
@@ -172,28 +181,42 @@ export default function App() {
       setSuhuOff(nextOff);
     }
 
-    await updateConfigHosting({
-      suhu_nyala_min: nextOn,
-      suhu_mati_max: nextOff,
-      maks_durasi_dtk: maksDurasi,
-      mode_kerja: modeKerja,
-      durasi_pilihan: durasiPilihan,
-    });
+    await Promise.all([
+      updateConfigHosting({
+        suhu_nyala_min: nextOn,
+        suhu_mati_max: nextOff,
+        maks_durasi_dtk: maksDurasi,
+        mode_kerja: modeKerja,
+        durasi_pilihan: durasiPilihan,
+      }),
+      syncThresholdsBlynk(blynkToken, {
+        suhuOn: nextOn,
+        suhuOff: nextOff,
+        maksDurasi,
+      }),
+    ]);
   };
 
   const handleChangeDurasi = async (dur) => {
     const parsed = parseInt(String(dur), 10);
-    const nextMaks = Number.isFinite(parsed) && parsed > 0 ? Math.max(5, Math.min(300, parsed)) : 60;
+    const nextMaks = Number.isFinite(parsed) && parsed > 0 ? Math.max(5, Math.min(3600, parsed)) : 60;
     const label = `${nextMaks} dtk`;
     setDurasiPilihan(label);
     setMaksDurasi(nextMaks);
-    await updateConfigHosting({
-      suhu_nyala_min: suhuOn,
-      suhu_mati_max: suhuOff,
-      maks_durasi_dtk: nextMaks,
-      mode_kerja: modeKerja,
-      durasi_pilihan: label,
-    });
+    await Promise.all([
+      updateConfigHosting({
+        suhu_nyala_min: suhuOn,
+        suhu_mati_max: suhuOff,
+        maks_durasi_dtk: nextMaks,
+        mode_kerja: modeKerja,
+        durasi_pilihan: label,
+      }),
+      syncThresholdsBlynk(blynkToken, {
+        suhuOn,
+        suhuOff,
+        maksDurasi: nextMaks,
+      }),
+    ]);
   };
 
   const handleChangeMode = async (mode) => {
@@ -231,6 +254,16 @@ export default function App() {
                 ...prev,
                 username: u.username || prev.username,
                 nama: u.nama_lengkap || prev.nama,
+                foto: u.foto_profil || null,
+                alertSuhu:
+                  u.alert_suhu_kritis !== undefined
+                    ? Boolean(Number(u.alert_suhu_kritis))
+                    : prev.alertSuhu,
+                alertKering:
+                  u.alert_udara_kering !== undefined
+                    ? Boolean(Number(u.alert_udara_kering))
+                    : prev.alertKering,
+                bahasa: u.bahasa || prev.bahasa,
               }));
             }
             setLoggedIn(true);
@@ -261,6 +294,8 @@ export default function App() {
             maksDurasi={maksDurasi}
             modeKerja={modeKerja}
             pumpOn={pumpOn}
+            iotOnline={iotOnline}
+            alertEnabled={user.alertSuhu}
             lastSyncTime={lastSyncTime}
             dbHistory={dbHistory}
             harvestLogs={harvestLogs}
@@ -298,26 +333,22 @@ export default function App() {
 
         {activeTab === 'data' && (
           <DataScreen
-            blynkToken={blynkToken}
             dbConnected={dbConnected}
             dbHistory={dbHistory}
             intervalDb={intervalDb}
             suhuOn={suhuOn}
             suhuOff={suhuOff}
-            onSaveToken={(newToken) => {
-              setBlynkToken(newToken);
-              Alert.alert('Token Disimpan', 'Token kontrol Blynk diperbarui.');
-            }}
-            onRefreshDatabase={async () => {
-              await syncFromHostingDb();
-              Alert.alert('Sinkronisasi', 'Data terbaru dari DB Hosting berhasil dimuat!');
-            }}
           />
         )}
 
         {activeTab === 'akun' && (
           <AkunScreen
             user={user}
+            blynkToken={blynkToken}
+            onSaveToken={(newToken) => {
+              setBlynkToken(newToken);
+              Alert.alert('Token Disimpan', 'Token kontrol Blynk diperbarui.');
+            }}
             dbHistory={dbHistory}
             harvestLogs={harvestLogs}
             suhuOn={suhuOn}
@@ -350,14 +381,28 @@ export default function App() {
               Alert.alert('Sinkronisasi', 'Data terbaru dari DB Hosting berhasil dimuat!');
             }}
             onUpdateUser={async (updated) => {
+              const profileChanged =
+                updated.nama !== user.nama || updated.foto !== user.foto;
               setUser(updated);
-              await updateAccountHosting({
+              const payload = {
                 username: updated.username,
                 nama_lengkap: updated.nama,
                 alert_suhu_kritis: updated.alertSuhu ? 1 : 0,
                 alert_udara_kering: updated.alertKering ? 1 : 0,
                 bahasa: updated.bahasa,
-              });
+              };
+              if ('foto' in updated) {
+                payload.foto_profil = updated.foto || '';
+              }
+              const ok = await updateAccountHosting(payload);
+              if (profileChanged) {
+                Alert.alert(
+                  ok ? 'Profil Tersimpan' : 'Tersimpan Lokal',
+                  ok
+                    ? 'Nama & foto profil berhasil disimpan ke database.'
+                    : 'Perubahan diterapkan di aplikasi, namun gagal terhubung ke server.'
+                );
+              }
             }}
             onUpdatePassword={async (newPw) => {
               const ok = await updateAccountHosting({
@@ -416,7 +461,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAF9',
     paddingHorizontal: 16,
     paddingTop: 6,
-    paddingBottom: 14,
+    paddingBottom: 10,
   },
   bottomNav: {
     flexDirection: 'row',
