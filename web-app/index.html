@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#15803D" />
+  <title>Tani Jamur — Monitoring &amp; Control System</title>
+  <link rel="icon" type="image/jpeg" href="assets/logo-app.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body class="splash-active">
+  <!-- SPLASH INTRO ANIMATION -->
+  <div id="splash-screen" class="splash-screen" role="status" aria-label="Memuat Tani Jamur">
+    <div class="splash-spores" aria-hidden="true">
+      <span class="splash-spore s1"></span>
+      <span class="splash-spore s2"></span>
+      <span class="splash-spore s3"></span>
+      <span class="splash-spore s4"></span>
+      <span class="splash-spore s5"></span>
+      <span class="splash-spore s6"></span>
+    </div>
+
+    <div class="splash-center">
+      <div class="splash-badge-wrap">
+        <span class="splash-halo splash-halo-1" aria-hidden="true"></span>
+        <span class="splash-halo splash-halo-2" aria-hidden="true"></span>
+        <div class="splash-badge">
+          <img src="assets/logo-app.jpg" alt="Logo Tani Jamur" class="splash-logo-img" />
+          <span class="splash-sheen" aria-hidden="true"></span>
+        </div>
+      </div>
+
+      <div class="splash-title">TANI JAMUR</div>
+      <div class="splash-subtitle">MONITORING &amp; CONTROL APPLICATION</div>
+
+      <div class="splash-progress" aria-hidden="true">
+        <span class="splash-progress-bar"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGIN / REGISTER VIEW -->
+  <div id="auth-view" class="auth-page hidden">
+    <div class="auth-decor auth-decor-top"></div>
+    <div class="auth-decor auth-decor-bottom"></div>
+
+    <div class="auth-shell">
+      <!-- Desktop Brand Showcase Panel (Full-Bleed Photo + Bottom-Left Typography) -->
+      <aside class="auth-showcase">
+        <div class="auth-showcase-bg"></div>
+        <div class="auth-showcase-overlay"></div>
+        <div class="auth-showcase-content">
+          <h2 class="auth-showcase-heading">
+            SISTEM<br />
+            MONITORING<br />
+            KUMBUNG JAMUR
+          </h2>
+          <p class="auth-showcase-desc">
+            Sistem monitoring &amp; kontrol kumbung cerdas terintegrasi. Pantau suhu, kelembaban, dan pompa misting secara real-time.
+          </p>
+          <div class="auth-showcase-footer">TANI JAMUR &bull; SMART IOT</div>
+        </div>
+      </aside>
+
+      <!-- Mobile & Desktop Form Column -->
+      <div class="auth-form-col">
+        <div class="auth-brand-top">
+          <img src="assets/logo-login.png" alt="Logo Tani Jamur" class="auth-logo-top" />
+          <div class="auth-brand-title">TANI JAMUR</div>
+          <div class="auth-brand-caption">MONITORING &amp; CONTROL APPLICATION</div>
+        </div>
+
+        <div class="auth-card">
+          <div class="auth-tabs" id="auth-tabs">
+            <button type="button" class="auth-tab active" data-auth-tab="login">Masuk</button>
+            <button type="button" class="auth-tab" data-auth-tab="register">Daftar Akun</button>
+            <span class="auth-tab-indicator" id="auth-tab-indicator"></span>
+          </div>
+
+          <div class="auth-card-head">
+            <h1 id="auth-heading">Masuk Akun Petani</h1>
+            <p id="auth-subtitle">Silakan masuk untuk memantau suhu &amp; kontrol kumbung.</p>
+          </div>
+
+          <form id="auth-form" autocomplete="on">
+            <div id="group-nama" class="collapsible-group">
+              <div class="collapsible-inner">
+                <div class="form-group">
+                  <label for="auth-nama">Nama Lengkap</label>
+                  <div class="input-box">
+                    <span class="input-icon" data-icon="card"></span>
+                    <input id="auth-nama" type="text" placeholder="Masukkan nama lengkap" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="auth-username">Username / ID Petani</label>
+              <div class="input-box">
+                <span class="input-icon" data-icon="user"></span>
+                <input id="auth-username" type="text" placeholder="Masukkan username" autocomplete="username" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-row">
+                <label for="auth-password">Password</label>
+                <button type="button" id="btn-open-reset" class="link-btn">Lupa Password?</button>
+              </div>
+              <div class="input-box">
+                <span class="input-icon" data-icon="lock"></span>
+                <input id="auth-password" type="password" placeholder="Masukkan password" autocomplete="current-password" />
+                <button type="button" id="btn-toggle-pw" class="icon-btn" aria-label="Tampilkan password">
+                  <span data-icon="eye"></span>
+                </button>
+              </div>
+            </div>
+
+            <div id="group-confirm" class="collapsible-group">
+              <div class="collapsible-inner">
+                <div class="form-group">
+                  <label for="auth-confirm">Konfirmasi Password</label>
+                  <div class="input-box">
+                    <span class="input-icon" data-icon="shield"></span>
+                    <input id="auth-confirm" type="password" placeholder="Ulangi password" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" id="btn-auth-submit" class="btn-primary-full">
+              <span id="btn-auth-label">Masuk ke Kumbung</span>
+              <span data-icon="arrow-right"></span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION SHELL -->
+  <div id="app-view" class="app-shell hidden">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <img src="assets/logo-app.jpg" alt="Tani Jamur" class="sidebar-logo" />
+        <div class="sidebar-brand-text">
+          <strong>TANI JAMUR</strong>
+          <span>Monitoring &amp; Control</span>
+        </div>
+      </div>
+
+      <div class="sidebar-iot-card">
+        <span class="sidebar-iot-label">Perangkat ESP32</span>
+        <span id="sidebar-iot-badge" class="badge-solid badge-slate">
+          <span class="dot-white"></span>
+          <span id="sidebar-iot-text">MEMERIKSA</span>
+        </span>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Navigasi Utama">
+        <button type="button" class="sidebar-nav-btn active" data-tab="kumbung">
+          <span class="nav-svg" data-icon="home"></span>
+          <span>Kumbung</span>
+        </button>
+        <button type="button" class="sidebar-nav-btn" data-tab="panen">
+          <span class="nav-svg" data-icon="basket"></span>
+          <span>Panen</span>
+        </button>
+        <button type="button" class="sidebar-nav-btn" data-tab="data">
+          <span class="nav-svg" data-icon="chart"></span>
+          <span>Data Sensor</span>
+        </button>
+        <button type="button" class="sidebar-nav-btn" data-tab="akun">
+          <span class="nav-svg" data-icon="user"></span>
+          <span>Akun</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-user">
+          <div id="sidebar-avatar" class="avatar-sm">P6</div>
+          <div class="sidebar-user-info">
+            <strong id="sidebar-user-name">Petani Jamur</strong>
+            <span id="sidebar-user-handle">@petani_jamur_klp6</span>
+          </div>
+        </div>
+        <button type="button" class="sidebar-logout-btn" data-action="logout" title="Keluar dari Akun">
+          <span data-icon="logout"></span>
+          <span>Keluar</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrap">
+      <!-- Desktop Top Bar -->
+      <header class="desktop-topbar">
+        <div>
+          <h1 id="desktop-title">Monitoring &amp; Control System</h1>
+          <p id="desktop-subtitle">Terpantau --:-- WIB</p>
+        </div>
+      </header>
+
+      <!-- Scrollable Screens Container -->
+      <main class="screens-container">
+        <!-- TAB 01: KUMBUNG -->
+        <section id="screen-kumbung" class="screen active">
+          <div class="curved-header mobile-only">
+            <div class="header-glow"></div>
+            <div class="header-brand-title">MONITORING &amp; CONTROL SYSTEM</div>
+            <div class="header-greeting">Terpantau <span id="mobile-sync-time">--:--</span> WIB</div>
+          </div>
+
+          <div class="body-padding">
+            <!-- Status Online/Offline IoT (Mobile floating bar + Desktop card) -->
+            <div class="iot-status-bar">
+              <div class="iot-status-left">
+                <div id="iot-icon-wrap" class="icon-box-solid bg-slate">
+                  <span data-icon="chip"></span>
+                </div>
+                <div>
+                  <div class="iot-title">Perangkat IoT Kumbung</div>
+                  <div class="iot-sub">Status koneksi ESP32 • Blynk Cloud</div>
+                </div>
+              </div>
+              <div id="iot-badge" class="badge-solid badge-slate">
+                <span class="dot-white"></span>
+                <span id="iot-badge-text">MEMERIKSA</span>
+              </div>
+            </div>
+
+            <!-- Desktop top 2-col dashboard grid -->
+            <div class="desktop-grid-kumbung-top">
+              <!-- Hero Kondisi Iklim Kumbung -->
+              <div class="card climate-hero-card">
+                <div class="climate-hero-top">
+                  <h2 class="card-title-lg">Kondisi Iklim Kumbung</h2>
+                  <button type="button" class="btn-solid-green btn-sm" data-action="open-kontrol">
+                    <span data-icon="options"></span>
+                    <span>Atur Batas</span>
+                  </button>
+                </div>
+
+                <!-- 270° Circular Thermostat Arc Gauge -->
+                <div class="dial-wrapper">
+                  <svg id="climate-gauge-svg" width="210" height="188" viewBox="0 0 210 190" aria-label="Gauge suhu">
+                    <path id="gauge-track" fill="none" stroke="#E2E8F0" stroke-width="15" stroke-linecap="round" />
+                    <path id="gauge-active" fill="none" stroke="#16A34A" stroke-width="15" stroke-linecap="round" />
+                    <circle id="gauge-knob" cx="105" cy="23" r="9.5" fill="#FFFFFF" stroke="#16A34A" stroke-width="4" />
+                  </svg>
+                  <div class="dial-center-readout">
+                    <div id="dial-status-pill" class="dial-status-pill bg-green">SEJUK</div>
+                    <div id="dial-temp" class="dial-temp">26.4°C</div>
+                    <div id="dial-rh-chip" class="dial-rh-chip bg-blue">
+                      <span data-icon="water-sm"></span>
+                      <span id="dial-rh-text">RH 84.2%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 2 Stat Tiles Tegas -->
+                <div class="hero-stats-row">
+                  <div class="hero-stat-tile">
+                    <div class="hero-stat-head">
+                      <div id="tile-temp-icon" class="icon-box-sm bg-orange">
+                        <span data-icon="thermometer"></span>
+                      </div>
+                      <span id="tile-temp-chip" class="mini-pill bg-green">Normal</span>
+                    </div>
+                    <div class="hero-stat-label">Suhu Udara</div>
+                    <div class="hero-stat-val-row">
+                      <span id="tile-temp-val" class="hero-stat-val">26.4</span>
+                      <span class="hero-stat-unit">°C</span>
+                    </div>
+                    <div class="progress-track">
+                      <div id="tile-temp-bar" class="progress-fill bg-orange" style="width: 55%"></div>
+                    </div>
+                    <div id="tile-temp-hint" class="hero-stat-hint">Batas pompa ≥ 28.0°C</div>
+                  </div>
+
+                  <div class="hero-stat-tile">
+                    <div class="hero-stat-head">
+                      <div id="tile-hum-icon" class="icon-box-sm bg-blue">
+                        <span data-icon="water"></span>
+                      </div>
+                      <span id="tile-hum-chip" class="mini-pill bg-blue">Ideal</span>
+                    </div>
+                    <div class="hero-stat-label">Kelembaban (RH)</div>
+                    <div class="hero-stat-val-row">
+                      <span id="tile-hum-val" class="hero-stat-val">84.2</span>
+                      <span class="hero-stat-unit">%</span>
+                    </div>
+                    <div class="progress-track">
+                      <div id="tile-hum-bar" class="progress-fill bg-blue" style="width: 84%"></div>
+                    </div>
+                    <div class="hero-stat-hint">Target optimal 80–90%</div>
+                  </div>
+                </div>
+
+                <!-- Insight Strip (Mengikuti Peringatan Iklim Kritis di Akun) -->
+                <div id="hero-insight" class="hero-insight insight-green">
+                  <span id="hero-insight-icon" data-icon="check-circle"></span>
+                  <span id="hero-insight-text">Iklim kumbung optimal untuk pertumbuhan miselium jamur.</span>
+                </div>
+              </div>
+
+              <!-- Unified Status & Kontrol Pompa Misting -->
+              <div class="kumbung-right-col">
+                <div class="card pump-control-hub">
+                  <div class="pump-hub-header">
+                    <div class="pump-left">
+                      <div id="pump-icon-circle" class="icon-box-lg bg-green">
+                        <span data-icon="water"></span>
+                      </div>
+                      <div>
+                        <div class="pump-title">Pompa Misting</div>
+                        <div id="pump-sub" class="pump-sub">Otomatis aktif ≥ 28.0°C</div>
+                      </div>
+                    </div>
+                    <div id="pump-status-badge" class="badge-solid badge-green">
+                      <span class="dot-white"></span>
+                      <span id="pump-status-text">SIAGA</span>
+                    </div>
+                  </div>
+
+                  <div class="divider"></div>
+
+                  <div class="control-grid">
+                    <div class="control-col">
+                      <div class="control-label">MODE KERJA</div>
+                      <div class="seg-full">
+                        <button type="button" id="btn-mode-auto" class="seg-btn active-green" data-mode="Auto">Auto</button>
+                        <button type="button" id="btn-mode-manual" class="seg-btn" data-mode="Manual">Manual</button>
+                      </div>
+                    </div>
+                    <div class="control-col">
+                      <div class="control-label">POMPA</div>
+                      <div class="seg-full">
+                        <button type="button" id="btn-pump-off" class="seg-btn active-dark" data-pump="0">OFF</button>
+                        <button type="button" id="btn-pump-on" class="seg-btn" data-pump="1">ON</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Extra Threshold Summary on Desktop -->
+                  <div class="desktop-threshold-box desktop-only">
+                    <div class="threshold-row">
+                      <span>Batas Suhu ON</span>
+                      <strong id="desk-suhu-on">28.0 °C</strong>
+                    </div>
+                    <div class="threshold-row">
+                      <span>Batas Suhu OFF</span>
+                      <strong id="desk-suhu-off">26.0 °C</strong>
+                    </div>
+                    <div class="threshold-row">
+                      <span>Maks Durasi Semprot</span>
+                      <strong id="desk-maks-durasi">60 detik</strong>
+                    </div>
+                    <div class="threshold-row">
+                      <span>Interval Kirim DB</span>
+                      <strong id="desk-interval">30 detik</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Quick Summary Card (Desktop Only) -->
+                <div class="card desktop-only quick-stats-card">
+                  <div class="card-head-row">
+                    <h3 class="card-title">Ringkasan Cepat</h3>
+                    <button type="button" class="btn-soft-green" data-action="open-report">Download PDF</button>
+                  </div>
+                  <div class="quick-stats-grid">
+                    <div class="quick-stat-item">
+                      <span>Total Panen</span>
+                      <strong id="quick-total-panen">0.0 kg</strong>
+                    </div>
+                    <div class="quick-stat-item">
+                      <span>Log Sensor</span>
+                      <strong id="quick-sensor-count">0</strong>
+                    </div>
+                    <div class="quick-stat-item">
+                      <span>Catatan Panen</span>
+                      <strong id="quick-harvest-count">0x</strong>
+                    </div>
+                    <div class="quick-stat-item">
+                      <span>Status DB</span>
+                      <strong id="quick-db-status">Memeriksa</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Charts Grid -->
+            <div class="desktop-grid-charts">
+              <!-- Grafik Data Sensor -->
+              <div class="card chart-card">
+                <div class="card-head-row">
+                  <div>
+                    <h3 class="card-title">Grafik Data Sensor</h3>
+                    <div class="legend-row">
+                      <span class="legend-item"><span class="legend-dot bg-orange"></span>Suhu (°C)</span>
+                      <span class="legend-item"><span class="legend-dot bg-blue"></span>Kelembaban (%)</span>
+                    </div>
+                  </div>
+                  <button type="button" class="btn-soft-green" data-tab-jump="data">Lihat Data</button>
+                </div>
+                <div class="chart-box">
+                  <svg id="sensor-chart-svg" width="100%" height="140" viewBox="0 0 320 140" preserveAspectRatio="none"></svg>
+                  <div id="sensor-chart-xaxis" class="chart-xaxis"></div>
+                </div>
+              </div>
+
+              <!-- Grafik Data Panen -->
+              <div class="card chart-card">
+                <div class="card-head-row">
+                  <div>
+                    <h3 class="card-title">Grafik Data Panen</h3>
+                    <div class="bar-sub">Hasil panen harian (kg)</div>
+                  </div>
+                  <button type="button" class="btn-soft-green" data-tab-jump="panen">Lihat Panen</button>
+                </div>
+                <div id="harvest-bar-chart" class="bar-chart-box"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 02: PANEN -->
+        <section id="screen-panen" class="screen">
+          <div class="curved-header mobile-only">
+            <div class="header-glow"></div>
+            <div class="header-brand-title">LAPORAN PANEN</div>
+            <div class="header-greeting">Catatan &amp; Database Panen Harian</div>
+          </div>
+
+          <div class="body-padding panen-body">
+            <!-- Ringkasan Panen -->
+            <div class="card floating-card">
+              <div class="card-head-row mb-12">
+                <div class="title-with-icon">
+                  <div class="icon-box-solid bg-emerald">
+                    <span data-icon="basket"></span>
+                  </div>
+                  <div>
+                    <h2 class="card-title">Ringkasan Panen</h2>
+                    <div class="card-sub">Rekap hasil panen kumbung jamur</div>
+                  </div>
+                </div>
+                <span id="panen-count-pill" class="badge-solid badge-emerald">0 DATA</span>
+              </div>
+
+              <div class="stat-grid-3">
+                <div class="stat-tile-white">
+                  <div class="icon-box-sm bg-green mb-7"><span data-icon="leaf"></span></div>
+                  <div class="stat-label">TERAKHIR</div>
+                  <div class="stat-val-row"><span id="panen-latest-kg" class="stat-val">0.0</span><span class="stat-unit">kg</span></div>
+                </div>
+                <div class="stat-tile-white">
+                  <div class="icon-box-sm bg-blue mb-7"><span data-icon="layers"></span></div>
+                  <div class="stat-label">TOTAL PANEN</div>
+                  <div class="stat-val-row"><span id="panen-total-kg" class="stat-val">0.0</span><span class="stat-unit">kg</span></div>
+                </div>
+                <div class="stat-tile-white">
+                  <div class="icon-box-sm bg-orange mb-7"><span data-icon="calendar"></span></div>
+                  <div class="stat-label">CATATAN</div>
+                  <div class="stat-val-row"><span id="panen-count-val" class="stat-val">0</span><span class="stat-unit">x</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="desktop-grid-panen">
+              <!-- Form Input Panen Harian (Tanpa ikon di judul) -->
+              <div class="card">
+                <h3 class="card-title mb-11">Input Panen Harian</h3>
+                <form id="harvest-form">
+                  <div class="input-row-two">
+                    <div class="field-berat">
+                      <label class="field-label" for="input-berat">BERAT (KG)</label>
+                      <input id="input-berat" type="number" step="0.1" min="0.1" class="field-box" placeholder="0.0" required />
+                    </div>
+                    <div class="field-catatan">
+                      <label class="field-label" for="input-catatan">CATATAN</label>
+                      <input id="input-catatan" type="text" class="field-box" placeholder="Contoh: Panen pagi rak A" />
+                    </div>
+                  </div>
+                  <button type="submit" class="btn-save-full">
+                    <span data-icon="check-circle"></span>
+                    <span>Simpan Panen</span>
+                  </button>
+                </form>
+              </div>
+
+              <!-- Database Panen -->
+              <div class="card table-card">
+                <div class="card-head-row mb-10">
+                  <h3 class="card-title">Database Panen</h3>
+                  <div class="range-tabs" data-range-group="panen">
+                    <button type="button" class="range-tab active" data-range="1h">1 Hari</button>
+                    <button type="button" class="range-tab" data-range="1m">1 Minggu</button>
+                    <button type="button" class="range-tab" data-range="1b">1 Bulan</button>
+                  </div>
+                </div>
+                <div class="data-table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>TANGGAL</th>
+                        <th>BERAT</th>
+                        <th>CATATAN</th>
+                      </tr>
+                    </thead>
+                    <tbody id="panen-table-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 03: DATA SENSOR -->
+        <section id="screen-data" class="screen">
+          <div class="curved-header mobile-only">
+            <div class="header-glow"></div>
+            <div class="header-brand-title">DATA SENSOR</div>
+            <div class="header-greeting">Pemantauan &amp; Riwayat Data Sensor</div>
+          </div>
+
+          <div class="body-padding data-body">
+            <div class="card floating-card">
+              <div class="card-head-row mb-12">
+                <div class="title-with-icon">
+                  <div class="icon-box-solid bg-emerald">
+                    <span data-icon="pulse"></span>
+                  </div>
+                  <div>
+                    <h2 class="card-title">Status Data Sensor</h2>
+                    <div class="card-sub">Rekaman terbaru dari database</div>
+                  </div>
+                </div>
+                <span class="badge-solid badge-green"><span class="dot-white"></span>LIVE</span>
+              </div>
+
+              <div class="stat-grid-3">
+                <div class="stat-tile-white">
+                  <div id="data-temp-icon" class="icon-box-sm bg-orange mb-7"><span data-icon="thermometer"></span></div>
+                  <div class="stat-label">SUHU MASUK</div>
+                  <div class="stat-val-row"><span id="data-latest-temp" class="stat-val">26.4</span><span class="stat-unit">°C</span></div>
+                </div>
+                <div class="stat-tile-white">
+                  <div class="icon-box-sm bg-blue mb-7"><span data-icon="water"></span></div>
+                  <div class="stat-label">KELEMBABAN</div>
+                  <div class="stat-val-row"><span id="data-latest-hum" class="stat-val">84.2</span><span class="stat-unit">%</span></div>
+                </div>
+                <div class="stat-tile-white">
+                  <div class="icon-box-sm bg-green mb-7"><span data-icon="upload"></span></div>
+                  <div class="stat-label">INTERVAL</div>
+                  <div class="stat-val-row"><span id="data-interval" class="stat-val">30</span><span class="stat-unit">dtk</span></div>
+                </div>
+              </div>
+
+              <div class="hero-footer-strip">
+                <div class="hero-footer-item">
+                  <span data-icon="clock"></span>
+                  <span id="data-last-log">Log terakhir: --:--:-- WIB</span>
+                </div>
+                <span id="data-pump-pill" class="badge-solid badge-emerald">SIAGA</span>
+              </div>
+            </div>
+
+            <div class="card table-card">
+              <div class="card-head-row mb-10">
+                <h3 class="card-title">Riwayat Sensor</h3>
+                <div class="range-tabs" data-range-group="data">
+                  <button type="button" class="range-tab active" data-range="1h">1 Hari</button>
+                  <button type="button" class="range-tab" data-range="1m">1 Minggu</button>
+                  <button type="button" class="range-tab" data-range="1b">1 Bulan</button>
+                </div>
+              </div>
+              <div class="data-table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>WAKTU</th>
+                      <th>SUHU</th>
+                      <th>RH</th>
+                      <th class="text-right">POMPA</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sensor-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 04: AKUN -->
+        <section id="screen-akun" class="screen">
+          <div class="curved-header mobile-only">
+            <div class="header-glow"></div>
+            <div class="header-brand-title">PENGATURAN AKUN</div>
+            <div class="header-greeting">Profil Petani &amp; Akses Kumbung</div>
+          </div>
+
+          <div class="body-padding akun-body">
+            <div class="desktop-grid-akun">
+              <!-- Left Column: Profile -->
+              <div>
+                <div class="card floating-card profile-card">
+                  <div id="profile-avatar" class="avatar-md">P6</div>
+                  <div class="profile-info">
+                    <div id="profile-name" class="profile-name">Petani Jamur Klp 6</div>
+                    <div id="profile-handle" class="profile-handle">@petani_jamur_klp6</div>
+                  </div>
+                  <button type="button" class="btn-solid-green btn-sm" data-action="open-profile">
+                    <span data-icon="pencil"></span>
+                    <span>Edit</span>
+                  </button>
+                </div>
+
+                <div class="section-label">PROFIL &amp; AKSES AKUN</div>
+                <div class="list-card">
+                  <button type="button" class="list-item last" data-action="open-profile">
+                    <div class="list-left">
+                      <div class="icon-box-solid bg-green"><span data-icon="user"></span></div>
+                      <div>
+                        <div class="list-key">Edit Profil &amp; Foto</div>
+                        <div id="akun-username-sub" class="list-sub">@petani_jamur_klp6</div>
+                      </div>
+                    </div>
+                    <span class="chevron" data-icon="chevron-right"></span>
+                  </button>
+                </div>
+
+                <button type="button" class="btn-logout desktop-only" data-action="logout">
+                  <span data-icon="logout"></span>
+                  <span>Keluar dari Akun</span>
+                </button>
+              </div>
+
+              <!-- Right Column: System Settings -->
+              <div>
+                <div class="section-label">PENGATURAN SISTEM KUMBUNG</div>
+                <div class="list-card">
+                  <button type="button" class="list-item" data-action="open-kontrol">
+                    <div class="list-left">
+                      <div class="icon-box-solid bg-green"><span data-icon="options"></span></div>
+                      <div>
+                        <div class="list-key">Kontrol &amp; Batas Suhu</div>
+                        <div id="akun-kontrol-sub" class="list-sub">ON ≥ 28.0°C • OFF ≤ 26.0°C • 60s</div>
+                      </div>
+                    </div>
+                    <span class="chevron" data-icon="chevron-right"></span>
+                  </button>
+
+                  <button type="button" class="list-item" data-action="open-token">
+                    <div class="list-left">
+                      <div class="icon-box-solid bg-emerald"><span data-icon="key"></span></div>
+                      <div>
+                        <div class="list-key">Token Kontrol Blynk</div>
+                        <div class="list-sub">Atur Auth Token kontrol V3–V7</div>
+                      </div>
+                    </div>
+                    <span class="chevron" data-icon="chevron-right"></span>
+                  </button>
+
+                  <button type="button" class="list-item" data-action="refresh-db">
+                    <div class="list-left">
+                      <div class="icon-box-solid bg-blue"><span data-icon="sync"></span></div>
+                      <div>
+                        <div class="list-key">Sinkronkan Data</div>
+                        <div class="list-sub">Perbarui data terbaru dari server</div>
+                      </div>
+                    </div>
+                    <span class="chevron" data-icon="chevron-right"></span>
+                  </button>
+
+                  <button type="button" class="list-item" data-action="open-report">
+                    <div class="list-left">
+                      <div class="icon-box-solid bg-teal"><span data-icon="doc"></span></div>
+                      <div>
+                        <div class="list-key">Download Laporan</div>
+                        <div class="list-sub">Ekspor PDF Data Panen &amp; Data Sensor</div>
+                      </div>
+                    </div>
+                    <span class="chevron" data-icon="chevron-right"></span>
+                  </button>
+
+                  <button type="button" class="list-item last" data-action="toggle-alert">
+                    <div class="list-left">
+                      <div class="icon-box-solid bg-orange"><span data-icon="bell"></span></div>
+                      <div>
+                        <div class="list-key">Peringatan Iklim Kritis</div>
+                        <div class="list-sub">Suhu ≥ batas ON atau RH &lt; 70%</div>
+                      </div>
+                    </div>
+                    <span id="akun-alert-pill" class="toggle-pill on">AKTIF</span>
+                  </button>
+                </div>
+
+                <button type="button" class="btn-logout mobile-only" data-action="logout">
+                  <span data-icon="logout"></span>
+                  <span>Keluar dari Akun</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Mobile Floating Pill Bottom Navigation Bar -->
+      <nav class="bottom-nav-wrap mobile-only" aria-label="Navigasi Bawah">
+        <div class="bottom-nav">
+          <button type="button" class="bottom-nav-item active" data-tab="kumbung">
+            <span data-icon="home"></span>
+            <span>Kumbung</span>
+          </button>
+          <button type="button" class="bottom-nav-item" data-tab="panen">
+            <span data-icon="basket"></span>
+            <span>Panen</span>
+          </button>
+          <button type="button" class="bottom-nav-item" data-tab="data">
+            <span data-icon="chart"></span>
+            <span>Data</span>
+          </button>
+          <button type="button" class="bottom-nav-item" data-tab="akun">
+            <span data-icon="user"></span>
+            <span>Akun</span>
+          </button>
+        </div>
+      </nav>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <!-- Modal Aktivasi Kode Rahasia -->
+  <div id="modal-activate" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Aktivasi Akun</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <p class="modal-desc">Akun <strong id="activate-username-label"></strong> belum aktif. Masukkan kode rahasia langganan Anda.</p>
+      <input id="activate-code-input" type="text" class="modal-input" placeholder="Masukkan kode rahasia" />
+      <button type="button" id="btn-activate-submit" class="btn-save-full">Aktifkan Akun</button>
+    </div>
+  </div>
+
+  <!-- Modal Lupa Password -->
+  <div id="modal-reset" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Reset Password Akun</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <p class="modal-desc">Verifikasi menggunakan username &amp; kode rahasia langganan untuk membuat password baru.</p>
+      <input id="reset-username" type="text" class="modal-input" placeholder="Username" />
+      <input id="reset-code" type="text" class="modal-input" placeholder="Kode rahasia subscribe" />
+      <input id="reset-new-pw" type="password" class="modal-input" placeholder="Password baru (min. 6 karakter)" />
+      <button type="button" id="btn-reset-submit" class="btn-save-full">Simpan Password Baru</button>
+    </div>
+  </div>
+
+  <!-- Modal Edit Profil & Foto -->
+  <div id="modal-profile" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Edit Profil Petani</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <div class="photo-edit-row">
+        <div id="profile-preview" class="avatar-preview">P6</div>
+        <div class="photo-edit-actions">
+          <label for="profile-photo-input" class="btn-pick-photo">
+            <span data-icon="camera"></span>
+            <span id="pick-photo-label">Pilih Foto Profil</span>
+          </label>
+          <input id="profile-photo-input" type="file" accept="image/*" class="hidden" />
+          <button type="button" id="btn-remove-photo" class="btn-remove-photo hidden">
+            <span data-icon="trash"></span>
+            <span>Hapus Foto</span>
+          </button>
+        </div>
+      </div>
+      <label class="field-label" for="profile-nama-input">NAMA LENGKAP</label>
+      <input id="profile-nama-input" type="text" class="modal-input" placeholder="Nama Lengkap" />
+      <button type="button" id="btn-save-profile" class="btn-save-full">Simpan Perubahan</button>
+    </div>
+  </div>
+
+  <!-- Modal Kontrol & Batas Suhu -->
+  <div id="modal-kontrol" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Kontrol &amp; Batas Suhu</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <div class="durasi-card">
+        <div class="durasi-label">DURASI SEMPROT MAKS (DETIK)</div>
+        <div class="durasi-row">
+          <input id="kontrol-durasi-input" type="number" min="5" max="3600" class="durasi-input" value="60" />
+          <button type="button" id="btn-save-durasi" class="btn-solid-green">Simpan</button>
+        </div>
+      </div>
+      <div class="two-col-step">
+        <div class="step-card">
+          <div class="step-label">SUHU ON (NYALA)</div>
+          <div id="kontrol-suhu-on-val" class="step-val text-red">28.0°C</div>
+          <div class="step-btns">
+            <button type="button" class="step-btn" data-step="on:-0.5">−</button>
+            <button type="button" class="step-btn bg-red" data-step="on:0.5">+</button>
+          </div>
+        </div>
+        <div class="step-card">
+          <div class="step-label">SUHU OFF (MATI)</div>
+          <div id="kontrol-suhu-off-val" class="step-val text-blue">26.0°C</div>
+          <div class="step-btns">
+            <button type="button" class="step-btn" data-step="off:-0.5">−</button>
+            <button type="button" class="step-btn bg-blue" data-step="off:0.5">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="control-grid">
+        <div class="control-col">
+          <div class="control-label">MODE KERJA</div>
+          <div class="seg-full">
+            <button type="button" id="modal-mode-auto" class="seg-btn active-green" data-mode="Auto">Auto</button>
+            <button type="button" id="modal-mode-manual" class="seg-btn" data-mode="Manual">Manual</button>
+          </div>
+        </div>
+        <div class="control-col">
+          <div class="control-label">POMPA</div>
+          <div class="seg-full">
+            <button type="button" id="modal-pump-off" class="seg-btn active-dark" data-pump="0">OFF</button>
+            <button type="button" id="modal-pump-on" class="seg-btn" data-pump="1">ON</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Token Blynk -->
+  <div id="modal-token" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Auth Token Blynk (V3–V7)</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <p class="modal-desc">Token ini dipakai untuk kontrol Mode Kerja (V3), Pompa (V4), dan Batas Suhu/Durasi (V5–V7):</p>
+      <input id="token-input" type="text" class="modal-input" placeholder="Contoh: DRz1yuW6X1N7tsC..." />
+      <button type="button" id="btn-save-token" class="btn-save-full">Simpan Token</button>
+    </div>
+  </div>
+
+  <!-- Modal Download Laporan PDF (Terpisah Panen / Sensor) -->
+  <div id="modal-report" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Download Laporan PDF</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <div class="field-label">PILIH JENIS DATA</div>
+      <div class="report-opt-row">
+        <button type="button" class="report-type-btn active" data-report-type="panen">
+          <span data-icon="basket"></span>
+          <span>Data Panen</span>
+        </button>
+        <button type="button" class="report-type-btn" data-report-type="sensor">
+          <span data-icon="pulse"></span>
+          <span>Data Sensor</span>
+        </button>
+      </div>
+      <div class="field-label">PILIH PERIODE LAPORAN</div>
+      <div class="report-opt-row mb-16">
+        <button type="button" class="report-period-btn active" data-report-period="hari">Harian</button>
+        <button type="button" class="report-period-btn" data-report-period="bulan">Bulanan</button>
+        <button type="button" class="report-period-btn" data-report-period="tahun">Tahunan</button>
+      </div>
+      <button type="button" id="btn-download-pdf" class="btn-save-full">Download PDF Data Panen</button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js?v=2"></script>
+</body>
+</html>

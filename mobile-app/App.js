@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 
 // 4 Halaman Terpisah (1 File = 1 Halaman)
+import SplashScreen from './src/components/SplashScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import KumbungScreen from './src/screens/KumbungScreen';
 import PanenScreen from './src/screens/PanenScreen';
@@ -23,6 +24,7 @@ import {
 } from './src/services/api';
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
   const [loggedIn, setLoggedIn] = useState(false);
   const [activeTab, setActiveTab] = useState('kumbung');
 
@@ -245,8 +247,8 @@ export default function App() {
 
   if (!loggedIn) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar style="dark" />
+      <SafeAreaView style={[styles.safeArea, showSplash && { backgroundColor: '#F7F5EE' }]}>
+        <StatusBar style="dark" backgroundColor={showSplash ? '#F7F5EE' : '#F2F6F3'} />
         <LoginScreen
           onLoginSuccess={(u) => {
             if (u) {
@@ -269,6 +271,7 @@ export default function App() {
             setLoggedIn(true);
           }}
         />
+        {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
       </SafeAreaView>
     );
   }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,16 @@ import {
   Platform,
   ScrollView,
   StatusBar,
+  Animated,
+  LayoutAnimation,
+  UIManager,
 } from 'react-native';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  try {
+    UIManager.setLayoutAnimationEnabledExperimental(true);
+  } catch (_) {}
+}
 import { Ionicons } from '@expo/vector-icons';
 import { loginPetani, registerPetani, activatePetani, resetPasswordPetani } from '../services/api';
 
@@ -26,6 +35,30 @@ const FONT_FAMILY = Platform.select({
  */
 export default function LoginScreen({ onLoginSuccess }) {
   const [authTab, setAuthTab] = useState('login'); // 'login' | 'register'
+  const [tabsWidth, setTabsWidth] = useState(0);
+  const tabIndicator = useRef(new Animated.Value(0)).current;
+  const headingOpacity = useRef(new Animated.Value(1)).current;
+
+  const switchAuthTab = (nextTab) => {
+    if (nextTab === authTab) return;
+    LayoutAnimation.configureNext({
+      duration: 280,
+      create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+      update: { type: LayoutAnimation.Types.easeInEaseOut },
+      delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+    });
+    Animated.spring(tabIndicator, {
+      toValue: nextTab === 'register' ? 1 : 0,
+      friction: 7,
+      tension: 80,
+      useNativeDriver: true,
+    }).start();
+    Animated.sequence([
+      Animated.timing(headingOpacity, { toValue: 0, duration: 110, useNativeDriver: true }),
+      Animated.timing(headingOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+    ]).start();
+    setAuthTab(nextTab);
+  };
   const [namaLengkap, setNamaLengkap] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -171,32 +204,56 @@ export default function LoginScreen({ onLoginSuccess }) {
             resizeMode="contain"
           />
           <Text style={styles.brandTitle}>TANI JAMUR</Text>
-          <Text style={styles.brandCaption}>JAMUR TIRAM</Text>
+          <Text style={styles.brandCaption}>MONITORING &amp; CONTROL APPLICATION</Text>
         </View>
 
         {/* Kartu Form Login / Daftar */}
         <View style={styles.card}>
-          {/* Underline Tab Masuk / Daftar Akun (fokus visual tetap di tombol utama) */}
-          <View style={styles.authTabRow}>
+          {/* Underline Tab Masuk / Daftar Akun (Smooth Animated Indicator) */}
+          <View
+            style={styles.authTabRow}
+            onLayout={(e) => setTabsWidth(e.nativeEvent.layout.width)}
+          >
             <TouchableOpacity
-              style={[styles.authTabBtn, authTab === 'login' && styles.authTabBtnActive]}
-              onPress={() => setAuthTab('login')}
+              style={styles.authTabBtn}
+              onPress={() => switchAuthTab('login')}
+              activeOpacity={0.75}
             >
               <Text style={[styles.authTabText, authTab === 'login' && styles.authTabTextActive]}>
                 Masuk
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.authTabBtn, authTab === 'register' && styles.authTabBtnActive]}
-              onPress={() => setAuthTab('register')}
+              style={styles.authTabBtn}
+              onPress={() => switchAuthTab('register')}
+              activeOpacity={0.75}
             >
               <Text style={[styles.authTabText, authTab === 'register' && styles.authTabTextActive]}>
                 Daftar Akun
               </Text>
             </TouchableOpacity>
+            {tabsWidth > 0 && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.authTabIndicator,
+                  {
+                    width: tabsWidth / 2,
+                    transform: [
+                      {
+                        translateX: tabIndicator.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, tabsWidth / 2],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              />
+            )}
           </View>
 
-          <View style={styles.cardHeader}>
+          <Animated.View style={[styles.cardHeader, { opacity: headingOpacity }]}>
             <Text style={styles.heading}>
               {authTab === 'login' ? 'Masuk Akun Petani' : 'Buat Akun Petani'}
             </Text>
@@ -205,7 +262,7 @@ export default function LoginScreen({ onLoginSuccess }) {
                 ? 'Silakan masuk untuk memantau suhu & kontrol kumbung.'
                 : 'Daftar akun baru lalu aktivasi dengan kode subscribe.'}
             </Text>
-          </View>
+          </Animated.View>
 
           {authTab === 'register' && (
             <View style={styles.formGroup}>
@@ -504,12 +561,12 @@ const styles = StyleSheet.create({
   },
   brandCaption: {
     fontFamily: FONT_FAMILY,
-    fontSize: 12,
+    fontSize: 10.5,
     fontWeight: '700',
-    color: '#13753C',
+    color: '#64748B',
     textAlign: 'center',
-    letterSpacing: 3,
-    marginTop: 2,
+    letterSpacing: 1.5,
+    marginTop: 4,
   },
   card: {
     backgroundColor: '#FFFFFF',
@@ -620,6 +677,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   authTabRow: {
+    position: 'relative',
     flexDirection: 'row',
     borderBottomWidth: 1.5,
     borderBottomColor: '#E2E8F0',
@@ -629,12 +687,14 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     alignItems: 'center',
-    borderBottomWidth: 2.5,
-    borderBottomColor: 'transparent',
-    marginBottom: -1.5,
   },
-  authTabBtnActive: {
-    borderBottomColor: '#16A34A',
+  authTabIndicator: {
+    position: 'absolute',
+    bottom: -1.5,
+    left: 0,
+    height: 2.5,
+    backgroundColor: '#15803D',
+    borderRadius: 999,
   },
   authTabText: {
     fontFamily: FONT_FAMILY,

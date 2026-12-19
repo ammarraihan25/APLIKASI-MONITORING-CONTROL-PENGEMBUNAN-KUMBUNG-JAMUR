@@ -27,6 +27,7 @@
 #define BLYNK_TEMPLATE_ID   "TMPL68X4Q_iNI"
 #define BLYNK_TEMPLATE_NAME "New Template"
 #define BLYNK_AUTH_TOKEN    "DRz1yuW6X1N7tsC-39DsSSnRx54YlB1b"
+#define BLYNK_PRINT Serial
 
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
@@ -374,8 +375,11 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.begin(ssid, pass);
 
+  // Siapkan konfigurasi Blynk sebelum cek WiFi agar tetap bisa konek meski WiFi menyusul
+  Blynk.config(BLYNK_AUTH_TOKEN);
+
   int wifiTimeout = 0;
-  while (WiFi.status() != WL_CONNECTED && wifiTimeout < 15) {
+  while (WiFi.status() != WL_CONNECTED && wifiTimeout < 25) {
     delay(400);
     Serial.print(".");
     wifiTimeout++;
@@ -384,17 +388,18 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.println("\n[WIFI TERKONEKSI] IP: " + WiFi.localIP().toString());
     lcd.setCursor(0, 1); lcd.print("WIFI TERHUBUNG! ");
-    Blynk.config(BLYNK_AUTH_TOKEN);
-    Blynk.connect(8000);
+    if (!Blynk.connect(8000)) {
+      Serial.println("[BLYNK] Belum tersambung saat setup, akan coba ulang otomatis...");
+    }
   } else {
-    Serial.println("\n[OFFLINE] WiFi tidak ditemukan. Sistem bekerja Lokal Mandiri.");
+    Serial.println("\n[OFFLINE] WiFi belum terhubung saat setup. Tetap mencoba di background.");
     lcd.setCursor(0, 1); lcd.print("MODE OFFLINE    ");
   }
 
   delay(1000);
   readSensorAndControl();
   sendDataToHosting();
-  timer.setInterval(2000L, readSensorAndControl);
+  timer.setInterval(2500L, readSensorAndControl);
   timer.setInterval(30000L, sendDataToHosting);
 }
 
