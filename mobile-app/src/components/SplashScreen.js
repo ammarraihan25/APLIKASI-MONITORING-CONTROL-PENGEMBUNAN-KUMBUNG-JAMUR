@@ -282,7 +282,7 @@ export default function SplashScreen({ onFinish }) {
     >
       <Pressable style={styles.pressFill} onPress={dismiss}>
         {/* Floating Mist / Spore Accents */}
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <View style={styles.sporesLayer} pointerEvents="none">
           {SPORES.map((s, idx) => {
             const anim = sporeAnims[idx];
             const opacity = anim.interpolate({
@@ -396,10 +396,22 @@ export default function SplashScreen({ onFinish }) {
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     zIndex: 9999,
-    elevation: 99,
+    elevation: 50,
     backgroundColor: '#F7F5EE',
+  },
+  sporesLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
   },
   pressFill: {
     flex: 1,

@@ -115,8 +115,8 @@ export default function App() {
       setDurasiPilihan(res.device.durasi_pilihan || 'Auto');
     }
 
-    if (Array.isArray(res.history) && res.history.length > 0) {
-      setDbHistory(res.history.slice(0, 5));
+    if (Array.isArray(res.history)) {
+      setDbHistory(res.history);
     }
 
     if (Array.isArray(res.harvests)) {
@@ -247,32 +247,34 @@ export default function App() {
 
   if (!loggedIn) {
     return (
-      <SafeAreaView style={[styles.safeArea, showSplash && { backgroundColor: '#F7F5EE' }]}>
-        <StatusBar style="dark" backgroundColor={showSplash ? '#F7F5EE' : '#F2F6F3'} />
-        <LoginScreen
-          onLoginSuccess={(u) => {
-            if (u) {
-              setUser((prev) => ({
-                ...prev,
-                username: u.username || prev.username,
-                nama: u.nama_lengkap || prev.nama,
-                foto: u.foto_profil || null,
-                alertSuhu:
-                  u.alert_suhu_kritis !== undefined
-                    ? Boolean(Number(u.alert_suhu_kritis))
-                    : prev.alertSuhu,
-                alertKering:
-                  u.alert_udara_kering !== undefined
-                    ? Boolean(Number(u.alert_udara_kering))
-                    : prev.alertKering,
-                bahasa: u.bahasa || prev.bahasa,
-              }));
-            }
-            setLoggedIn(true);
-          }}
-        />
+      <View style={styles.rootFull}>
+        <SafeAreaView style={styles.safeArea}>
+          <StatusBar style="dark" backgroundColor={showSplash ? '#F7F5EE' : '#F2F6F3'} />
+          <LoginScreen
+            onLoginSuccess={(u) => {
+              if (u) {
+                setUser((prev) => ({
+                  ...prev,
+                  username: u.username || prev.username,
+                  nama: u.nama_lengkap || prev.nama,
+                  foto: u.foto_profil || null,
+                  alertSuhu:
+                    u.alert_suhu_kritis !== undefined
+                      ? Boolean(Number(u.alert_suhu_kritis))
+                      : prev.alertSuhu,
+                  alertKering:
+                    u.alert_udara_kering !== undefined
+                      ? Boolean(Number(u.alert_udara_kering))
+                      : prev.alertKering,
+                  bahasa: u.bahasa || prev.bahasa,
+                }));
+              }
+              setLoggedIn(true);
+            }}
+          />
+        </SafeAreaView>
         {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -458,6 +460,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  rootFull: { flex: 1, position: 'relative', backgroundColor: '#F7F5EE' },
   safeArea: { flex: 1, backgroundColor: '#F8FAF9' },
   screenArea: { flex: 1 },
   bottomNavWrap: {

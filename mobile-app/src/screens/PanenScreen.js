@@ -12,6 +12,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { filterByRangeTab, getRangeLabel } from '../utils/dateFilter';
 
 const FONT_FAMILY = Platform.select({
   web: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
@@ -50,35 +51,13 @@ export default function PanenScreen({
       tanggal: tgl,
       berat_kg: berat,
       catatan: catatanInput.trim() || '-',
+      waktu_input: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`,
     });
     setBeratInput('');
     setCatatanInput('');
   };
 
-  const getFilteredHarvests = () => {
-    if (rangeTab === '1h') {
-      return harvestLogs.slice(0, 4);
-    }
-    if (rangeTab === '1m') {
-      if (harvestLogs.length > 3) return harvestLogs;
-      return [
-        ...harvestLogs,
-        { tanggal: '03 Des 2026', berat_kg: 11.2, kualitas: 'Super', catatan: 'Panen pagi rak A-B' },
-        { tanggal: '01 Des 2026', berat_kg: 9.6, kualitas: 'Grade A', catatan: 'Panen sore' },
-        { tanggal: '29 Nov 2026', berat_kg: 13.0, kualitas: 'Super', catatan: 'Panen puncak' },
-      ];
-    }
-    return [
-      ...harvestLogs,
-      { tanggal: '03 Des 2026', berat_kg: 11.2, kualitas: 'Super', catatan: 'Panen pagi rak A-B' },
-      { tanggal: '01 Des 2026', berat_kg: 9.6, kualitas: 'Grade A', catatan: 'Panen sore' },
-      { tanggal: '27 Nov 2026', berat_kg: 13.4, kualitas: 'Super', catatan: 'Panen utama' },
-      { tanggal: '22 Nov 2026', berat_kg: 10.1, kualitas: 'Grade A', catatan: 'Panen rutin' },
-      { tanggal: '15 Nov 2026', berat_kg: 8.9, kualitas: 'Grade B', catatan: 'Panen akhir siklus' },
-    ];
-  };
-
-  const visibleLogs = getFilteredHarvests();
+  const visibleLogs = filterByRangeTab(harvestLogs, ['waktu_input', 'tanggal'], rangeTab);
 
   const getQualityBadgeStyle = (k) => {
     if (k === 'Super') return { bg: '#16A34A' };
@@ -223,20 +202,28 @@ export default function PanenScreen({
           </View>
 
           <ScrollView style={styles.tableScroll} showsVerticalScrollIndicator>
-            {visibleLogs.map((row, idx) => (
-              <View
-                key={`${rangeTab}-${row.tanggal}-${idx}`}
-                style={[styles.tableRow, idx === visibleLogs.length - 1 && { borderBottomWidth: 0 }]}
-              >
-                <Text style={[styles.cellDate, { flex: 1.1 }]}>{row.tanggal}</Text>
-                <Text style={[styles.cellWeight, { flex: 0.8 }]}>
-                  {parseFloat(row.berat_kg).toFixed(1)} kg
-                </Text>
-                <Text style={[styles.cellNote, { flex: 1.6 }]} numberOfLines={2}>
-                  {row.catatan || '-'}
+            {visibleLogs.length > 0 ? (
+              visibleLogs.map((row, idx) => (
+                <View
+                  key={`${rangeTab}-${row.id_panen || row.tanggal}-${idx}`}
+                  style={[styles.tableRow, idx === visibleLogs.length - 1 && { borderBottomWidth: 0 }]}
+                >
+                  <Text style={[styles.cellDate, { flex: 1.1 }]}>{row.tanggal}</Text>
+                  <Text style={[styles.cellWeight, { flex: 0.8 }]}>
+                    {parseFloat(row.berat_kg).toFixed(1)} kg
+                  </Text>
+                  <Text style={[styles.cellNote, { flex: 1.6 }]} numberOfLines={2}>
+                    {row.catatan || '-'}
+                  </Text>
+                </View>
+              ))
+            ) : (
+              <View style={{ paddingVertical: 22, alignItems: 'center' }}>
+                <Text style={{ fontFamily: FONT_FAMILY, fontSize: 12.5, color: '#64748B', fontWeight: '600' }}>
+                  Belum ada data pada {getRangeLabel(rangeTab)} terakhir.
                 </Text>
               </View>
-            ))}
+            )}
           </ScrollView>
         </View>
       </View>

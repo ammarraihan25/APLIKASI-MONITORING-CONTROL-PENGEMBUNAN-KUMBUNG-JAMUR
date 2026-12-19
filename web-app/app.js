@@ -522,12 +522,32 @@
       .join('');
   }
 
+  function getRangeLabel(rangeKey) {
+    if (rangeKey === '1h') return '1 hari';
+    if (rangeKey === '1m') return '1 minggu';
+    return '1 bulan';
+  }
+
+  function formatSensorTime(row) {
+    const jam = row.jam_wib || '--:--:--';
+    const parsed = parseItemDate(row.waktu_masuk);
+    if (!parsed) return jam;
+    const now = new Date();
+    const isToday =
+      parsed.y === now.getFullYear() &&
+      parsed.m === now.getMonth() &&
+      parsed.d === now.getDate();
+    if (isToday) return jam;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    return `${String(parsed.d).padStart(2, '0')} ${months[parsed.m]} · ${jam}`;
+  }
+
   function filterByRangeTab(items, dateKeys, rangeKey) {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const daysBack = rangeKey === '1h' ? 1 : rangeKey === '1m' ? 7 : 31;
     const cutoff = todayStart - (daysBack - 1) * 86400000;
-    const matched = items.filter((item) => {
+    return items.filter((item) => {
       let parsed = null;
       for (const k of dateKeys) {
         if (item && item[k]) {
@@ -535,11 +555,10 @@
           if (parsed) break;
         }
       }
-      if (!parsed) return true;
+      if (!parsed) return false;
       const ts = new Date(parsed.y, parsed.m, parsed.d).getTime();
-      return ts >= cutoff;
+      return ts >= cutoff && ts <= todayStart;
     });
-    return matched.length > 0 ? matched : items;
   }
 
   function renderTables() {
@@ -558,7 +577,7 @@
             </tr>`
             )
             .join('')
-        : '<tr><td colspan="3" class="td-empty">Belum ada catatan panen.</td></tr>';
+        : `<tr><td colspan="3" class="td-empty">Belum ada data pada ${getRangeLabel(state.panenRange)} terakhir.</td></tr>`;
 
     // Sensor Table
     const sRows = filterByRangeTab(state.dbHistory, ['waktu_masuk', 'jam_wib'], state.dataRange);
@@ -574,14 +593,14 @@
                 (r.status_pompa || '').includes('AKTIF');
               return `
               <tr>
-                <td>${escapeHtml(r.jam_wib || '--:--:--')}</td>
+                <td>${escapeHtml(formatSensorTime(r))}</td>
                 <td class="${suhu >= state.suhuOn ? 'td-hot' : 'td-temp'}">${suhu.toFixed(1)} °C</td>
                 <td>${rh.toFixed(1)}%</td>
                 <td class="text-right"><span class="badge-solid ${aktif ? 'badge-blue' : 'badge-green'}">${aktif ? 'AKTIF' : 'SIAGA'}</span></td>
               </tr>`;
             })
             .join('')
-        : '<tr><td colspan="4" class="td-empty">Belum ada data sensor.</td></tr>';
+        : `<tr><td colspan="4" class="td-empty">Belum ada data pada ${getRangeLabel(state.dataRange)} terakhir.</td></tr>`;
   }
 
   function renderAll() {

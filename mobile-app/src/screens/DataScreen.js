@@ -10,6 +10,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { filterByRangeTab, formatSensorTime, getRangeLabel } from '../utils/dateFilter';
 
 /**
  * HALAMAN 03: DATA SENSOR & PENAMPIL DATABASE HOSTING
@@ -35,41 +36,7 @@ export default function DataScreen({
     status_pompa: 'MENYEMPROT',
   };
 
-  const getHistoryByRange = () => {
-    if (rangeTab === '1h') {
-      if (dbHistory.length > 5) return dbHistory;
-      return [
-        ...dbHistory,
-        { jam_wib: '19:00:00', suhu_celsius: 27.6, kelembaban_rh: 74.2, status_pompa: 'SIAGA' },
-        { jam_wib: '18:30:00', suhu_celsius: 28.2, kelembaban_rh: 69.5, status_pompa: 'MENYEMPROT' },
-        { jam_wib: '18:00:00', suhu_celsius: 27.1, kelembaban_rh: 79.8, status_pompa: 'SIAGA' },
-        { jam_wib: '17:30:00', suhu_celsius: 26.8, kelembaban_rh: 82.0, status_pompa: 'SIAGA' },
-      ];
-    }
-    if (rangeTab === '1m') {
-      return [
-        { jam_wib: 'Sab, 19:28', suhu_celsius: 28.5, kelembaban_rh: 65.0, status_pompa: 'MENYEMPROT' },
-        { jam_wib: 'Jum, 15:30', suhu_celsius: 28.1, kelembaban_rh: 68.4, status_pompa: 'MENYEMPROT' },
-        { jam_wib: 'Kam, 13:15', suhu_celsius: 27.4, kelembaban_rh: 76.0, status_pompa: 'SIAGA' },
-        { jam_wib: 'Rab, 16:40', suhu_celsius: 26.9, kelembaban_rh: 81.2, status_pompa: 'SIAGA' },
-        { jam_wib: 'Sel, 14:20', suhu_celsius: 28.3, kelembaban_rh: 67.8, status_pompa: 'MENYEMPROT' },
-        { jam_wib: 'Sen, 18:10', suhu_celsius: 27.2, kelembaban_rh: 78.5, status_pompa: 'SIAGA' },
-        { jam_wib: 'Min, 11:45', suhu_celsius: 26.5, kelembaban_rh: 83.4, status_pompa: 'SIAGA' },
-      ];
-    }
-    return [
-      { jam_wib: '05 Des', suhu_celsius: 28.5, kelembaban_rh: 65.0, status_pompa: 'MENYEMPROT' },
-      { jam_wib: '02 Des', suhu_celsius: 27.9, kelembaban_rh: 73.5, status_pompa: 'SIAGA' },
-      { jam_wib: '29 Nov', suhu_celsius: 28.4, kelembaban_rh: 66.2, status_pompa: 'MENYEMPROT' },
-      { jam_wib: '25 Nov', suhu_celsius: 26.7, kelembaban_rh: 82.1, status_pompa: 'SIAGA' },
-      { jam_wib: '21 Nov', suhu_celsius: 27.3, kelembaban_rh: 77.4, status_pompa: 'SIAGA' },
-      { jam_wib: '17 Nov', suhu_celsius: 28.2, kelembaban_rh: 69.0, status_pompa: 'MENYEMPROT' },
-      { jam_wib: '12 Nov', suhu_celsius: 26.4, kelembaban_rh: 84.0, status_pompa: 'SIAGA' },
-      { jam_wib: '08 Nov', suhu_celsius: 27.5, kelembaban_rh: 75.8, status_pompa: 'SIAGA' },
-    ];
-  };
-
-  const visibleHistory = getHistoryByRange();
+  const visibleHistory = filterByRangeTab(dbHistory, ['waktu_masuk', 'jam_wib'], rangeTab);
 
   return (
     <View style={styles.container}>
@@ -210,34 +177,42 @@ export default function DataScreen({
         </View>
 
         <ScrollView style={styles.tableScroll} showsVerticalScrollIndicator>
-          {visibleHistory.map((row, idx) => {
-            const suhuVal = parseFloat(row.suhu_celsius);
-            const humVal = parseFloat(row.kelembaban_rh);
-            const isAktif =
-              (row.status_pompa || '').includes('MENYEMPROT') ||
-              (row.status_pompa || '').includes('AKTIF');
-            const tempColor = suhuVal >= suhuOn ? '#EF4444' : '#0F172A';
+          {visibleHistory.length > 0 ? (
+            visibleHistory.map((row, idx) => {
+              const suhuVal = parseFloat(row.suhu_celsius);
+              const humVal = parseFloat(row.kelembaban_rh);
+              const isAktif =
+                (row.status_pompa || '').includes('MENYEMPROT') ||
+                (row.status_pompa || '').includes('AKTIF');
+              const tempColor = suhuVal >= suhuOn ? '#EF4444' : '#0F172A';
 
-            return (
-              <View
-                key={`${rangeTab}-${row.jam_wib}-${idx}`}
-                style={[styles.tableRow, idx === visibleHistory.length - 1 && { borderBottomWidth: 0 }]}
-              >
-                <Text style={[styles.cellTime, { flex: 1.2 }]}>{row.jam_wib || '--:--:--'}</Text>
-                <Text style={[styles.cellTemp, { flex: 1, color: tempColor }]}>
-                  {suhuVal.toFixed(1)} °C
-                </Text>
-                <Text style={[styles.cellRh, { flex: 0.9 }]}>{humVal.toFixed(1)}%</Text>
-                <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                  <View style={[styles.statusPillRow, isAktif ? styles.pillAktif : styles.pillStandby]}>
-                    <Text style={styles.statusPillRowText}>
-                      {isAktif ? 'AKTIF' : 'SIAGA'}
-                    </Text>
+              return (
+                <View
+                  key={`${rangeTab}-${row.waktu_masuk || row.jam_wib}-${idx}`}
+                  style={[styles.tableRow, idx === visibleHistory.length - 1 && { borderBottomWidth: 0 }]}
+                >
+                  <Text style={[styles.cellTime, { flex: 1.2 }]}>{formatSensorTime(row)}</Text>
+                  <Text style={[styles.cellTemp, { flex: 1, color: tempColor }]}>
+                    {suhuVal.toFixed(1)} °C
+                  </Text>
+                  <Text style={[styles.cellRh, { flex: 0.9 }]}>{humVal.toFixed(1)}%</Text>
+                  <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                    <View style={[styles.statusPillRow, isAktif ? styles.pillAktif : styles.pillStandby]}>
+                      <Text style={styles.statusPillRowText}>
+                        {isAktif ? 'AKTIF' : 'SIAGA'}
+                      </Text>
+                    </View>
                   </View>
                 </View>
-              </View>
-            );
-          })}
+              );
+            })
+          ) : (
+            <View style={{ paddingVertical: 22, alignItems: 'center' }}>
+              <Text style={{ fontFamily: FONT_FAMILY, fontSize: 12.5, color: '#64748B', fontWeight: '600' }}>
+                Belum ada data pada {getRangeLabel(rangeTab)} terakhir.
+              </Text>
+            </View>
+          )}
         </ScrollView>
       </View>
 
