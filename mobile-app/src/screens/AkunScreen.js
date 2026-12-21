@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
+import { KeyboardSafeModalOverlay } from '../components/KeyboardModalWrapper';
 
 /**
  * HALAMAN 04: PENGATURAN AKUN PETANI
@@ -687,92 +688,117 @@ export default function AkunScreen({
       </View>
 
       {/* Modal Edit Profil & Ganti Foto */}
-      <Modal visible={modalVisible} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Edit Profil Petani</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <Ionicons name="close" size={22} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.photoEditRow}>
-              <View style={styles.avatarPreview}>
-                {fotoInput ? (
-                  <Image source={{ uri: fotoInput }} style={styles.avatarImg} />
-                ) : (
-                  <Text style={styles.avatarPreviewText}>P6</Text>
-                )}
-              </View>
-              <View style={{ flex: 1, gap: 8 }}>
-                <TouchableOpacity style={styles.btnPickPhoto} onPress={handlePickPhoto}>
-                  <Ionicons name="camera" size={15} color="#FFFFFF" />
-                  <Text style={styles.btnPickPhotoText}>
-                    {fotoInput ? 'Ganti Foto Profil' : 'Pilih Foto Profil'}
-                  </Text>
-                </TouchableOpacity>
-                {fotoInput && (
-                  <TouchableOpacity
-                    style={styles.btnRemovePhoto}
-                    onPress={() => setFotoInput(null)}
-                  >
-                    <Ionicons name="trash-outline" size={14} color="#B91C1C" />
-                    <Text style={styles.btnRemovePhotoText}>Hapus Foto</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-
-            <TextInput
-              style={styles.modalInput}
-              value={namaInput}
-              onChangeText={setNamaInput}
-              placeholder="Nama Lengkap"
-              placeholderTextColor="#94A3B8"
-            />
-            <TouchableOpacity style={styles.btnSaveModal} onPress={handleSaveModal}>
-              <Text style={styles.btnSaveModalText}>Simpan Perubahan</Text>
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <KeyboardSafeModalOverlay
+          variant="sheet"
+          onBackdropPress={() => setModalVisible(false)}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Edit Profil Petani</Text>
+            <TouchableOpacity onPress={() => setModalVisible(false)}>
+              <Ionicons name="close" size={22} color="#64748B" />
             </TouchableOpacity>
           </View>
-        </View>
+
+          <View style={styles.photoEditRow}>
+            <View style={styles.avatarPreview}>
+              {fotoInput ? (
+                <Image source={{ uri: fotoInput }} style={styles.avatarImg} />
+              ) : (
+                <Text style={styles.avatarPreviewText}>P6</Text>
+              )}
+            </View>
+            <View style={{ flex: 1, gap: 8 }}>
+              <TouchableOpacity style={styles.btnPickPhoto} onPress={handlePickPhoto}>
+                <Ionicons name="camera" size={15} color="#FFFFFF" />
+                <Text style={styles.btnPickPhotoText}>
+                  {fotoInput ? 'Ganti Foto Profil' : 'Pilih Foto Profil'}
+                </Text>
+              </TouchableOpacity>
+              {fotoInput && (
+                <TouchableOpacity
+                  style={styles.btnRemovePhoto}
+                  onPress={() => setFotoInput(null)}
+                >
+                  <Ionicons name="trash-outline" size={14} color="#B91C1C" />
+                  <Text style={styles.btnRemovePhotoText}>Hapus Foto</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+
+          <TextInput
+            style={styles.modalInput}
+            value={namaInput}
+            onChangeText={setNamaInput}
+            returnKeyType="done"
+            onSubmitEditing={handleSaveModal}
+            placeholder="Nama Lengkap"
+            placeholderTextColor="#94A3B8"
+          />
+          <TouchableOpacity style={styles.btnSaveModal} onPress={handleSaveModal}>
+            <Text style={styles.btnSaveModalText}>Simpan Perubahan</Text>
+          </TouchableOpacity>
+        </KeyboardSafeModalOverlay>
       </Modal>
       {/* Modal Input Blynk Auth Token */}
-      <Modal visible={tokenModalVisible} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Auth Token Blynk (Kontrol V3 &amp; V4)</Text>
-              <TouchableOpacity onPress={() => setTokenModalVisible(false)}>
-                <Ionicons name="close" size={22} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-            <Text style={{ fontSize: 12.5, color: '#64748B', marginBottom: 10 }}>
-              Token ini dipakai untuk kontrol Mode Kerja (V3) dan Pompa (V4):
-            </Text>
-            <TextInput
-              style={styles.modalInput}
-              value={tokenInput}
-              onChangeText={setTokenInput}
-              placeholder="Contoh: DRz1yuW6X1N7tsC..."
-              autoCapitalize="none"
-            />
-            <TouchableOpacity style={styles.btnSaveModal} onPress={handleSaveToken}>
-              <Text style={styles.btnSaveModalText}>Simpan Token</Text>
+      <Modal
+        visible={tokenModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setTokenModalVisible(false)}
+      >
+        <KeyboardSafeModalOverlay
+          variant="sheet"
+          onBackdropPress={() => setTokenModalVisible(false)}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Auth Token Blynk (Kontrol V3 &amp; V4)</Text>
+            <TouchableOpacity onPress={() => setTokenModalVisible(false)}>
+              <Ionicons name="close" size={22} color="#64748B" />
             </TouchableOpacity>
           </View>
-        </View>
+          <Text style={{ fontSize: 12.5, color: '#64748B', marginBottom: 10 }}>
+            Token ini dipakai untuk kontrol Mode Kerja (V3) dan Pompa (V4):
+          </Text>
+          <TextInput
+            style={styles.modalInput}
+            value={tokenInput}
+            onChangeText={setTokenInput}
+            returnKeyType="done"
+            onSubmitEditing={handleSaveToken}
+            placeholder="Contoh: DRz1yuW6X1N7tsC..."
+            placeholderTextColor="#94A3B8"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <TouchableOpacity style={styles.btnSaveModal} onPress={handleSaveToken}>
+            <Text style={styles.btnSaveModalText}>Simpan Token</Text>
+          </TouchableOpacity>
+        </KeyboardSafeModalOverlay>
       </Modal>
       {/* Modal Download Laporan PDF (Terpisah: Data Panen / Data Sensor) */}
-      <Modal visible={reportModalVisible} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Download Laporan PDF</Text>
-              <TouchableOpacity onPress={() => setReportModalVisible(false)}>
-                <Ionicons name="close" size={22} color="#64748B" />
-              </TouchableOpacity>
-            </View>
+      <Modal
+        visible={reportModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setReportModalVisible(false)}
+      >
+        <KeyboardSafeModalOverlay
+          variant="sheet"
+          onBackdropPress={() => setReportModalVisible(false)}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Download Laporan PDF</Text>
+            <TouchableOpacity onPress={() => setReportModalVisible(false)}>
+              <Ionicons name="close" size={22} color="#64748B" />
+            </TouchableOpacity>
+          </View>
 
             <Text style={{ fontSize: 11, fontWeight: '800', color: '#334155', marginBottom: 8 }}>
               PILIH JENIS DATA
@@ -871,13 +897,19 @@ export default function AkunScreen({
                 </Text>
               )}
             </TouchableOpacity>
-          </View>
-        </View>
+        </KeyboardSafeModalOverlay>
       </Modal>
       {/* Modal Kontrol & Batas Suhu */}
-      <Modal visible={kontrolModalVisible} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
+      <Modal
+        visible={kontrolModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setKontrolModalVisible(false)}
+      >
+        <KeyboardSafeModalOverlay
+          variant="sheet"
+          onBackdropPress={() => setKontrolModalVisible(false)}
+        >
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Kontrol &amp; Batas Suhu</Text>
               <TouchableOpacity onPress={() => setKontrolModalVisible(false)}>
@@ -894,6 +926,8 @@ export default function AkunScreen({
                     value={durasiInput}
                     onChangeText={(t) => setDurasiInput(t.replace(/[^0-9]/g, ''))}
                     keyboardType="numeric"
+                    returnKeyType="done"
+                    onSubmitEditing={handleSaveDurasi}
                     maxLength={3}
                     placeholder="60"
                     placeholderTextColor="#94A3B8"
@@ -987,8 +1021,7 @@ export default function AkunScreen({
                 </View>
               </View>
             </View>
-          </View>
-        </View>
+        </KeyboardSafeModalOverlay>
       </Modal>
     </ScrollView>
   );
@@ -1257,7 +1290,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontFamily: FONT_FAMILY, fontSize: 14, fontWeight: '600',
+    fontFamily: FONT_FAMILY,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F172A',
     marginBottom: 14,
   },
   btnSaveModal: {

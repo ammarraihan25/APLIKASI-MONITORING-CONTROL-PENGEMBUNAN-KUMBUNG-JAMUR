@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,9 +10,11 @@ import {
   Alert,
   Platform,
   StatusBar,
+  Keyboard,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { filterByRangeTab, getRangeLabel } from '../utils/dateFilter';
+import { useAdaptiveBottomInset } from '../components/KeyboardModalWrapper';
 
 const FONT_FAMILY = Platform.select({
   web: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
@@ -31,6 +33,20 @@ export default function PanenScreen({
   const [beratInput, setBeratInput] = useState('');
   const [catatanInput, setCatatanInput] = useState('');
   const [rangeTab, setRangeTab] = useState('1h'); // '1h' | '1m' | '1b'
+  const scrollRef = useRef(null);
+  const catatanRef = useRef(null);
+  const formCardYRef = useRef(0);
+  const bodyYRef = useRef(0);
+  const { keyboardVisible, extraBottom, onLayout } = useAdaptiveBottomInset();
+
+  const scrollToHarvestForm = useCallback(() => {
+    const targetY = Math.max(0, bodyYRef.current + formCardYRef.current - 16);
+    [80, 240, 420].forEach((delay) => {
+      setTimeout(() => {
+        scrollRef.current?.scrollTo({ y: targetY, animated: true });
+      }, delay);
+    });
+  }, []);
 
   const latestKg = harvestLogs.length > 0 ? parseFloat(harvestLogs[0].berat_kg) || 0 : 0;
   const totalKg = harvestLogs.reduce((acc, item) => acc + (parseFloat(item.berat_kg) || 0), 0);
@@ -55,6 +71,7 @@ export default function PanenScreen({
     });
     setBeratInput('');
     setCatatanInput('');
+    Keyboard.dismiss();
   };
 
   const visibleLogs = filterByRangeTab(harvestLogs, ['waktu_input', 'tanggal'], rangeTab);
@@ -66,7 +83,17 @@ export default function PanenScreen({
   };
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onLayout}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.outerScroll}
+        contentContainerStyle={[
+          styles.content,
+          keyboardVisible && { paddingBottom: extraBottom + 140 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
       {/* Curved Emerald Header (Selaras dengan Menu Kumbung) */}
       <View style={styles.curvedHeader}>
         <View style={styles.headerGlow} />
@@ -80,7 +107,12 @@ export default function PanenScreen({
         </View>
       </View>
 
-      <View style={styles.bodyPadding}>
+      <View
+        style={styles.bodyPadding}
+        onLayout={(e) => {
+          bodyYRef.current = e.nativeEvent.layout.y;
+        }}
+      >
         {/* Ringkasan Panen (Clean White + Aksen Tegas) */}
         <View style={styles.heroCard}>
           <View style={styles.heroHeaderRow}>
@@ -135,7 +167,12 @@ export default function PanenScreen({
         </View>
 
         {/* Form Input Panen Harian */}
-        <View style={styles.formCard}>
+        <View
+          style={styles.formCard}
+          onLayout={(e) => {
+            formCardYRef.current = e.nativeEvent.layout.y;
+          }}
+        >
           <Text style={[styles.formTitle, { marginBottom: 11 }]}>Input Panen Harian</Text>
 
           <View style={styles.inputRowTwo}>
@@ -145,7 +182,10 @@ export default function PanenScreen({
                 style={styles.inputBox}
                 value={beratInput}
                 onChangeText={setBeratInput}
+                onFocus={scrollToHarvestForm}
                 keyboardType="decimal-pad"
+                returnKeyType="next"
+                onSubmitEditing={() => catatanRef.current?.focus()}
                 placeholder="0.0"
                 placeholderTextColor="#94A3B8"
               />
@@ -154,9 +194,13 @@ export default function PanenScreen({
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.inputLabel}>CATATAN</Text>
               <TextInput
+                ref={catatanRef}
                 style={[styles.inputBox, { width: '100%', minWidth: 0 }]}
                 value={catatanInput}
                 onChangeText={setCatatanInput}
+                onFocus={scrollToHarvestForm}
+                returnKeyType="done"
+                onSubmitEditing={handleSimpan}
                 placeholder="Contoh: Panen pagi rak A"
                 placeholderTextColor="#94A3B8"
               />
@@ -201,7 +245,7 @@ export default function PanenScreen({
             <Text style={[styles.th, { flex: 1.6 }]}>CATATAN</Text>
           </View>
 
-          <ScrollView style={styles.tableScroll} showsVerticalScrollIndicator>
+          <ScrollView style={styles.tableScroll} nestedScrollEnabled showsVerticalScrollIndicator>
             {visibleLogs.length > 0 ? (
               visibleLogs.map((row, idx) => (
                 <View
@@ -227,13 +271,15 @@ export default function PanenScreen({
           </ScrollView>
         </View>
       </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F7F5' },
-  content: { paddingBottom: 28 },
+  outerScroll: { flex: 1 },
+  content: { paddingBottom: 24 },
   curvedHeader: {
     backgroundColor: '#15803D',
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 34) + 12 : 18,
@@ -276,7 +322,7 @@ const styles = StyleSheet.create({
     color: '#DCFCE7',
     marginTop: 2,
   },
-  bodyPadding: { flex: 1, paddingHorizontal: 16, paddingBottom: 10 },
+  bodyPadding: { paddingHorizontal: 16, paddingBottom: 10 },
   heroCard: {
     marginTop: -22,
     backgroundColor: '#FFFFFF',
@@ -402,8 +448,7 @@ const styles = StyleSheet.create({
   },
   saveBtnText: { fontFamily: FONT_FAMILY, fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
   tableCard: {
-    flex: 1,
-    minHeight: 160,
+    minHeight: 200,
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     borderWidth: 1.2,
@@ -442,7 +487,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   th: { fontFamily: FONT_FAMILY, fontSize: 10, fontWeight: '800', color: '#334155' },
-  tableScroll: { flex: 1 },
+  tableScroll: { maxHeight: 320 },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',

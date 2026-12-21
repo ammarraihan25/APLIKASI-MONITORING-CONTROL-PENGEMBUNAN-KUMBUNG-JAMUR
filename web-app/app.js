@@ -1280,10 +1280,177 @@
     timerId = setTimeout(dismissSplash, 2550);
   }
 
+  // ---- MOBILE KEYBOARD VIEWPORT HANDLER ----
+  function initKeyboardHandler() {
+    const root = document.documentElement;
+    const isTextField = (el) => {
+      if (!el || !el.tagName) return false;
+      const tag = el.tagName.toUpperCase();
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const type = (el.getAttribute('type') || 'text').toLowerCase();
+        return !['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'hidden', 'range', 'color'].includes(type);
+      }
+      return el.isContentEditable === true;
+    };
+
+    let baseInnerHeight = window.innerHeight;
+    let lastInnerWidth = window.innerWidth;
+    let focusedEl = null;
+    let blurTimer = null;
+    let scrollTimers = [];
+
+    const clearScrollTimers = () => {
+      scrollTimers.forEach((t) => clearTimeout(t));
+      scrollTimers = [];
+    };
+
+    const getVisibleHeight = () => {
+      const vv = window.visualViewport;
+      return vv ? vv.height : window.innerHeight;
+    };
+
+    const updateViewportVars = () => {
+      if (window.innerWidth !== lastInnerWidth) {
+        lastInnerWidth = window.innerWidth;
+        baseInnerHeight = window.innerHeight;
+      }
+
+      const vv = window.visualViewport;
+      const vh = vv ? vv.height : window.innerHeight;
+      const offsetTop = vv ? vv.offsetTop : 0;
+
+      // Exact keyboard overlap without double-padding when browser already resizes layout viewport
+      const kbOffset = Math.max(0, Math.round(window.innerHeight - (vh + offsetTop)));
+      root.style.setProperty('--vv-height', `${Math.round(vh)}px`);
+      root.style.setProperty('--kb-offset', `${kbOffset > 60 ? kbOffset : 0}px`);
+
+      if (!focusedEl) {
+        baseInnerHeight = Math.max(window.innerHeight, baseInnerHeight);
+      }
+
+      const shrunkBy = Math.max(0, baseInnerHeight - window.innerHeight);
+      const isMobileWidth = window.innerWidth < 900;
+      const kbLikelyOpen = Boolean(
+        isMobileWidth && (kbOffset > 80 || (focusedEl && (shrunkBy > 100 || isTextField(focusedEl))))
+      );
+      document.body.classList.toggle('keyboard-open', kbLikelyOpen);
+
+      if (focusedEl && kbLikelyOpen) {
+        scrollFocusedIntoView(focusedEl);
+      }
+    };
+
+    const scrollFocusedIntoView = (el) => {
+      if (!el || !document.body.contains(el)) return;
+      const sheet = el.closest('.modal-sheet');
+      const vv = window.visualViewport;
+      const visibleTop = vv ? vv.offsetTop : 0;
+      const visibleHeight = getVisibleHeight();
+      const visibleBottom = visibleTop + visibleHeight;
+
+      if (sheet) {
+        const elRect = el.getBoundingClientRect();
+        const sheetRect = sheet.getBoundingClientRect();
+        const actionBtn = sheet.querySelector('.btn-save-full');
+        const targetBottom = actionBtn && el.closest('.durasi-card') == null
+          ? Math.min(actionBtn.getBoundingClientRect().bottom + 12, sheetRect.bottom)
+          : elRect.bottom + 16;
+
+        const viewTop = Math.max(sheetRect.top, visibleTop + 12);
+        const viewBottom = Math.min(sheetRect.bottom, visibleBottom - 12);
+
+        if (elRect.top < viewTop + 12) {
+          sheet.scrollTop += elRect.top - (viewTop + 16);
+        } else if (targetBottom > viewBottom) {
+          const delta = Math.min(targetBottom - viewBottom + 12, elRect.top - (viewTop + 16));
+          if (delta > 0) sheet.scrollTop += delta;
+        } else if (elRect.bottom + 16 > viewBottom) {
+          sheet.scrollTop += elRect.bottom + 20 - viewBottom;
+        }
+        return;
+      }
+
+      if (window.innerWidth >= 900) return;
+      const elRect = el.getBoundingClientRect();
+      const card = el.closest('.card, .auth-card');
+      const safeBottom = visibleBottom - 24;
+      const safeTop = visibleTop + 18;
+
+      if (elRect.bottom > safeBottom || elRect.top < safeTop) {
+        try {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (_) {
+          window.scrollBy(0, elRect.top - safeTop - visibleHeight * 0.25);
+        }
+      } else if (card) {
+        const submitBtn = card.querySelector('.btn-save-full, .btn-primary-full');
+        if (submitBtn) {
+          const btnRect = submitBtn.getBoundingClientRect();
+          if (btnRect.bottom > safeBottom && elRect.top - safeTop > btnRect.bottom - safeBottom) {
+            window.scrollBy({ top: btnRect.bottom - safeBottom + 12, behavior: 'smooth' });
+          }
+        }
+      }
+    };
+
+    const scheduleScroll = (el) => {
+      clearScrollTimers();
+      [80, 220, 420].forEach((delay) => {
+        scrollTimers.push(
+          setTimeout(() => {
+            if (focusedEl === el) {
+              updateViewportVars();
+              scrollFocusedIntoView(el);
+            }
+          }, delay)
+        );
+      });
+    };
+
+    document.addEventListener('focusin', (e) => {
+      if (!isTextField(e.target)) return;
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
+      }
+      focusedEl = e.target;
+      updateViewportVars();
+      scheduleScroll(focusedEl);
+    });
+
+    document.addEventListener('focusout', () => {
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        const active = document.activeElement;
+        if (!isTextField(active)) {
+          focusedEl = null;
+          clearScrollTimers();
+          updateViewportVars();
+        }
+      }, 140);
+    });
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', updateViewportVars);
+      window.visualViewport.addEventListener('scroll', updateViewportVars);
+    }
+    window.addEventListener('resize', updateViewportVars);
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => {
+        baseInnerHeight = window.innerHeight;
+        updateViewportVars();
+      }, 250);
+    });
+
+    updateViewportVars();
+  }
+
   // ---- INIT ----
   hydrateIcons();
   loadPersistedUser();
   bindEvents();
+  initKeyboardHandler();
   renderAll();
   initSplashScreen();
   if (state.loggedIn) startSyncLoop();

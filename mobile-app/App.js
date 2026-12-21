@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 // 4 Halaman Terpisah (1 File = 1 Halaman)
 import SplashScreen from './src/components/SplashScreen';
+import { useKeyboardState } from './src/components/KeyboardModalWrapper';
 import LoginScreen from './src/screens/LoginScreen';
 import KumbungScreen from './src/screens/KumbungScreen';
 import PanenScreen from './src/screens/PanenScreen';
@@ -27,6 +28,7 @@ export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [loggedIn, setLoggedIn] = useState(false);
   const [activeTab, setActiveTab] = useState('kumbung');
+  const { keyboardVisible } = useKeyboardState();
 
   // Koneksi Backend Hybrid: DB Hosting (Data Suhu & Akun) + Blynk (Kontrol V4)
   const [blynkToken, setBlynkToken] = useState(DEFAULT_BLYNK_TOKEN);
@@ -430,31 +432,33 @@ export default function App() {
         )}
       </View>
 
-      {/* Floating Pill Bottom Navigation Bar */}
-      <View style={styles.bottomNavWrap}>
-        <View style={styles.bottomNav}>
-          {tabs.map((tab) => {
-            const active = activeTab === tab.key;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                style={[styles.navItem, active && styles.navItemActive]}
-                onPress={() => setActiveTab(tab.key)}
-                activeOpacity={0.85}
-              >
-                <Ionicons
-                  name={active ? tab.activeIcon : tab.icon}
-                  size={20}
-                  color={active ? '#16A34A' : '#64748B'}
-                />
-                <Text style={[styles.navText, active && styles.navTextActive]}>
-                  {tab.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+      {/* Floating Pill Bottom Navigation Bar (hidden saat keyboard aktif agar input tidak tertutup) */}
+      {!keyboardVisible && (
+        <View style={styles.bottomNavWrap}>
+          <View style={styles.bottomNav}>
+            {tabs.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  style={[styles.navItem, active && styles.navItemActive]}
+                  onPress={() => setActiveTab(tab.key)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons
+                    name={active ? tab.activeIcon : tab.icon}
+                    size={20}
+                    color={active ? '#16A34A' : '#64748B'}
+                  />
+                  <Text style={[styles.navText, active && styles.navTextActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
-      </View>
+      )}
     </SafeAreaView>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,6 @@ import {
   StyleSheet,
   Alert,
   Modal,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
@@ -24,6 +23,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 }
 import { Ionicons } from '@expo/vector-icons';
 import { loginPetani, registerPetani, activatePetani, resetPasswordPetani } from '../services/api';
+import { KeyboardSafeModalOverlay, useAdaptiveBottomInset } from '../components/KeyboardModalWrapper';
 
 const FONT_FAMILY = Platform.select({
   web: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
@@ -38,6 +38,18 @@ export default function LoginScreen({ onLoginSuccess }) {
   const [tabsWidth, setTabsWidth] = useState(0);
   const tabIndicator = useRef(new Animated.Value(0)).current;
   const headingOpacity = useRef(new Animated.Value(1)).current;
+  const scrollRef = useRef(null);
+  const cardYRef = useRef(0);
+  const { keyboardVisible, extraBottom, onLayout } = useAdaptiveBottomInset();
+
+  const scrollToForm = useCallback((extraOffset = 0) => {
+    const targetY = Math.max(0, cardYRef.current - 20 + extraOffset);
+    [80, 240, 420].forEach((delay) => {
+      setTimeout(() => {
+        scrollRef.current?.scrollTo({ y: targetY, animated: true });
+      }, delay);
+    });
+  }, []);
 
   const switchAuthTab = (nextTab) => {
     if (nextTab === authTab) return;
@@ -184,12 +196,16 @@ export default function LoginScreen({ onLoginSuccess }) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View
+      style={[styles.container, { paddingBottom: extraBottom }]}
+      onLayout={onLayout}
     >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        ref={scrollRef}
+        contentContainerStyle={[
+          styles.scrollContent,
+          keyboardVisible && { paddingBottom: 140 },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -208,7 +224,12 @@ export default function LoginScreen({ onLoginSuccess }) {
         </View>
 
         {/* Kartu Form Login / Daftar */}
-        <View style={styles.card}>
+        <View
+          style={styles.card}
+          onLayout={(e) => {
+            cardYRef.current = e.nativeEvent.layout.y;
+          }}
+        >
           {/* Underline Tab Masuk / Daftar Akun (Smooth Animated Indicator) */}
           <View
             style={styles.authTabRow}
@@ -278,7 +299,10 @@ export default function LoginScreen({ onLoginSuccess }) {
                   style={styles.input}
                   value={namaLengkap}
                   onChangeText={setNamaLengkap}
-                  onFocus={() => setFocusedField('nama')}
+                  onFocus={() => {
+                    setFocusedField('nama');
+                    scrollToForm(40);
+                  }}
                   onBlur={() => setFocusedField(null)}
                   placeholder="Masukkan nama lengkap"
                   placeholderTextColor="#9CA3AF"
@@ -301,7 +325,10 @@ export default function LoginScreen({ onLoginSuccess }) {
                 style={styles.input}
                 value={username}
                 onChangeText={setUsername}
-                onFocus={() => setFocusedField('username')}
+                onFocus={() => {
+                  setFocusedField('username');
+                  scrollToForm(authTab === 'register' ? 110 : 60);
+                }}
                 onBlur={() => setFocusedField(null)}
                 placeholder="Masukkan username"
                 placeholderTextColor="#9CA3AF"
@@ -338,7 +365,10 @@ export default function LoginScreen({ onLoginSuccess }) {
                 style={styles.input}
                 value={password}
                 onChangeText={setPassword}
-                onFocus={() => setFocusedField('password')}
+                onFocus={() => {
+                  setFocusedField('password');
+                  scrollToForm(authTab === 'register' ? 180 : 120);
+                }}
                 onBlur={() => setFocusedField(null)}
                 placeholder={authTab === 'register' ? 'Buat password' : 'Masukkan password'}
                 placeholderTextColor="#9CA3AF"
@@ -368,7 +398,10 @@ export default function LoginScreen({ onLoginSuccess }) {
                   style={styles.input}
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
-                  onFocus={() => setFocusedField('confirm')}
+                  onFocus={() => {
+                    setFocusedField('confirm');
+                    scrollToForm(240);
+                  }}
                   onBlur={() => setFocusedField(null)}
                   placeholder="Ulangi password"
                   placeholderTextColor="#9CA3AF"
@@ -402,9 +435,16 @@ export default function LoginScreen({ onLoginSuccess }) {
       </ScrollView>
 
       {/* Modal Aktivasi Kode Rahasia (Simulasi Subscribe) */}
-      <Modal visible={activateModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+      <Modal
+        visible={activateModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setActivateModal(false)}
+      >
+        <KeyboardSafeModalOverlay
+          variant="center"
+          onBackdropPress={() => setActivateModal(false)}
+        >
             <View style={styles.modalIconWrap}>
               <Ionicons name="key" size={26} color="#16A34A" />
             </View>
@@ -419,6 +459,8 @@ export default function LoginScreen({ onLoginSuccess }) {
                 style={styles.input}
                 value={subscribeCode}
                 onChangeText={setSubscribeCode}
+                returnKeyType="done"
+                onSubmitEditing={handleActivate}
                 placeholder="Masukkan kode aktivasi"
                 placeholderTextColor="#9CA3AF"
                 autoCapitalize="characters"
@@ -439,14 +481,20 @@ export default function LoginScreen({ onLoginSuccess }) {
             >
               <Text style={styles.modalCancelText}>Nanti Saja</Text>
             </TouchableOpacity>
-          </View>
-        </View>
+        </KeyboardSafeModalOverlay>
       </Modal>
 
       {/* Modal Lupa Password (Reset dengan Kode Rahasia Subscribe) */}
-      <Modal visible={resetModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+      <Modal
+        visible={resetModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setResetModal(false)}
+      >
+        <KeyboardSafeModalOverlay
+          variant="center"
+          onBackdropPress={() => setResetModal(false)}
+        >
             <View style={styles.modalIconWrap}>
               <Ionicons name="lock-open" size={26} color="#16A34A" />
             </View>
@@ -482,6 +530,8 @@ export default function LoginScreen({ onLoginSuccess }) {
                 style={styles.input}
                 value={resetNewPw}
                 onChangeText={setResetNewPw}
+                returnKeyType="done"
+                onSubmitEditing={handleResetPassword}
                 placeholder="Masukkan password baru"
                 placeholderTextColor="#9CA3AF"
                 secureTextEntry
@@ -502,10 +552,9 @@ export default function LoginScreen({ onLoginSuccess }) {
             >
               <Text style={styles.modalCancelText}>Batal</Text>
             </TouchableOpacity>
-          </View>
-        </View>
+        </KeyboardSafeModalOverlay>
       </Modal>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
