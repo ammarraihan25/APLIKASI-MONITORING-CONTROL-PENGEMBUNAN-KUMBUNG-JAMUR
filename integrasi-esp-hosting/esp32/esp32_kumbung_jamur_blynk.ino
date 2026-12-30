@@ -45,6 +45,7 @@ char ssid[] = "NAMA_WIFI_ANDA";       // Ganti dengan SSID WiFi/Hotspot kumbung
 char pass[] = "PASSWORD_WIFI_ANDA";   // Ganti dengan Password WiFi kumbung
 
 const char* hostingUrl = "http://kumbungjamurklp6.trpl24ab.com/kirim_data.php";
+const char* intervalUrl = "http://kumbungjamurklp6.trpl24ab.com/api.php?action=get_interval";
 const char* hostingApiKey = "KUMBUNG_JAMUR_SECRET_KEY_123";
 
 // --- 3. PINOUT HARDWARE FISIK ESP32 ---
@@ -60,9 +61,11 @@ const char* hostingApiKey = "KUMBUNG_JAMUR_SECRET_KEY_123";
 float tempHotLimit  = 28.0;  // Suhu >= tempHotLimit -> Pompa ON
 float tempCoolLimit = 26.0;  // Suhu <= tempCoolLimit -> Pompa OFF
 
-// --- 5. TIMER FAIL-SAFE & JEDA COOLDOWN (DINAMIS VIA BLYNK V7) ---
-unsigned long maxMistDuration       = 60000;  // Maksimal semprot (default 60 detik)
+// --- 5. TIMER FAIL-SAFE, COOLDOWN & INTERVAL KIRIM DB DINAMIS ---
+unsigned long maxMistDuration       = 60000;  // Maksimal semprot (default 60 detik, via V7)
 const unsigned long MIST_COOLDOWN   = 30000;  // Jeda aman 30 detik (anti busuk baglog)
+unsigned long dbSendIntervalMs      = 60000;  // Interval kirim ke DB hosting (default 1 menit, sinkron dari Menu Akun)
+unsigned long lastDbSendTime        = 0;
 
 Preferences prefs;
 
@@ -143,15 +146,13 @@ void updateLCD() {
     lcd.print("%");
   }
 
-  // Baris 2 (16 karakter)
+  // Baris 2 (16 karakter) — gunakan "s" agar tidak mentok di 99 detik
   lcd.setCursor(0, 1);
   if (isMistingActive) {
-    unsigned long durasiDetik = (millis() - mistStartTime) / 1000;
-    if (durasiDetik > 99) durasiDetik = 99;
-    lcd.print("POMPA ON; ");
-    if (durasiDetik < 10) lcd.print("0");
-    lcd.print(durasiDetik);
-    lcd.print(" dtk");
+    unsigned long durasiDetik = (millis() - mistStartTime) / 1000UL;
+    String line = "POMPA ON: " + String(durasiDetik) + "s";
+    while (line.length() < 16) line += " ";
+    lcd.print(line.substring(0, 16));
   } else {
     unsigned long now = millis();
     if (lastMistStopTime > 0 && (now - lastMistStopTime < MIST_COOLDOWN)) {
@@ -170,7 +171,37 @@ void updateLCD() {
   }
 }
 
-// --- 9. PEMBACAAN SENSOR & LOGIKA KONTROL IOT ---
+// --- 9A. EVALUASI LOGIKA OTOMASI (BATAS SUHU ON/OFF & DURASI MAKS) ---
+void applyAutoControl() {
+  if (manualOverride || currentTemp <= 0.0) return;
+
+  unsigned long now = millis();
+
+  // 1. Pemicu Suhu Panas (>= tempHotLimit / V5)
+  if (currentTemp >= tempHotLimit) {
+    if (!isMistingActive) {
+      if (lastMistStopTime == 0 || (now - lastMistStopTime >= MIST_COOLDOWN)) {
+        startMisting("Otomasi: Suhu >= Batas ON (V5)");
+      } else {
+        unsigned long sisaCD = (MIST_COOLDOWN - (now - lastMistStopTime)) / 1000;
+        Serial.print("[COOLDOWN] Menunggu jeda aman baglog: ");
+        Serial.print(sisaCD); Serial.println(" detik lagi...");
+      }
+    }
+  }
+
+  // 2. Suhu Sudah Sejuk Kembali (<= tempCoolLimit / V6)
+  if (isMistingActive && currentTemp <= tempCoolLimit) {
+    stopMisting("Otomasi: Suhu <= Batas OFF (V6)");
+  }
+
+  // 3. Fail-Safe Batas Waktu Maksimal Semprot (V7)
+  if (isMistingActive && (now - mistStartTime >= maxMistDuration)) {
+    stopMisting("Fail-Safe: Maks Durasi Semprot Tercapai (V7)");
+  }
+}
+
+// --- 9B. PEMBACAAN SENSOR & LOGIKA KONTROL IOT ---
 void readSensorAndControl() {
   float t = dht.readTemperature();
   float h = dht.readHumidity();
@@ -202,35 +233,21 @@ void readSensorAndControl() {
   currentTemp = t;
   currentHumidity = h;
 
-  Serial.print("[SENSOR DHT22] Suhu: "); Serial.print(currentTemp, 1);
-  Serial.print(" °C | Kelembaban: "); Serial.print(currentHumidity, 1);
-  Serial.print(" % | Pompa: ");
-  Serial.println(isMistingActive ? "MENYEMPROT (220V)" : "SIAGA (MATI)");
-
-  if (!manualOverride) {
-    unsigned long now = millis();
-
-    // 1. Pemicu Suhu Panas (>= tempHotLimit)
-    if (currentTemp >= tempHotLimit) {
-      if (!isMistingActive && (now - lastMistStopTime >= MIST_COOLDOWN || lastMistStopTime == 0)) {
-        startMisting("Otomasi: Suhu Melewati Batas ON");
-      } else if (!isMistingActive) {
-        unsigned long sisaCD = (MIST_COOLDOWN - (now - lastMistStopTime)) / 1000;
-        Serial.print("[COOLDOWN] Menunggu jeda aman baglog: ");
-        Serial.print(sisaCD); Serial.println(" detik lagi...");
-      }
-    }
-
-    // 2. Suhu Sudah Sejuk Kembali (<= tempCoolLimit)
-    if (isMistingActive && currentTemp <= tempCoolLimit) {
-      stopMisting("Otomasi: Suhu Mencapai Batas OFF");
-    }
-
-    // 3. Fail-Safe Batas Waktu Maksimal Semprot (Proteksi Baglog)
-    if (isMistingActive && (now - mistStartTime >= maxMistDuration)) {
-      stopMisting("Fail-Safe: Batas Durasi Tercapai");
-    }
+  Serial.print("[DHT22] Suhu: "); Serial.print(currentTemp, 1);
+  Serial.print(" C | RH: "); Serial.print(currentHumidity, 1);
+  Serial.print(" % | Mode: "); Serial.print(manualOverride ? "MANUAL" : "AUTO");
+  Serial.print(" | V5(ON): "); Serial.print(tempHotLimit, 1);
+  Serial.print(" | V6(OFF): "); Serial.print(tempCoolLimit, 1);
+  Serial.print(" | V7(Dur): "); Serial.print(maxMistDuration / 1000UL); Serial.print("s");
+  Serial.print(" | Pompa: ");
+  if (isMistingActive) {
+    unsigned long jalan = (millis() - mistStartTime) / 1000UL;
+    Serial.print("ON ("); Serial.print(jalan); Serial.println("s)");
+  } else {
+    Serial.println("OFF");
   }
+
+  applyAutoControl();
 
   // Kirim data ke Aplikasi Blynk (Telemetri Real-time)
   if (Blynk.connected()) {
@@ -251,10 +268,15 @@ BLYNK_WRITE(V3) {
     Serial.println("[BLYNK V3] Mode Kerja -> MANUAL");
   } else {
     manualOverride = false;
+    lastMistStopTime = 0; // Reset sisa cooldown agar AUTO langsung merespons suhu saat ini
     Serial.println("[BLYNK V3] Mode Kerja -> AUTO");
     if (isMistingActive && currentTemp < tempHotLimit) {
-      stopMisting("Pindah ke Mode AUTO & Suhu Aman");
+      stopMisting("Pindah ke Mode AUTO & Suhu di bawah Batas ON");
+      lastMistStopTime = 0;
+    } else {
+      applyAutoControl();
     }
+    updateLCD();
   }
 }
 
@@ -267,8 +289,16 @@ BLYNK_WRITE(V4) {
     if (Blynk.connected()) {
       Blynk.virtualWrite(V3, 1); // Pastikan Mode Kerja ikut Manual
     }
+    updateLCD();
   } else {
+    // Saat Web/HP menekan Auto, Web/HP mengirim V3=0 lalu V4=0.
+    // Abaikan V4=0 saat mode AUTO agar tidak mematikan pompa & memicu cooldown 30 detik.
+    if (!manualOverride) {
+      Serial.println("[BLYNK V4=0] Diabaikan karena sedang Mode AUTO.");
+      return;
+    }
     stopMisting("Manual Switch OFF dari HP/Blynk");
+    updateLCD();
   }
 }
 
@@ -278,7 +308,11 @@ BLYNK_WRITE(V5) {
   if (val >= 20.0 && val <= 35.0 && val > tempCoolLimit) {
     tempHotLimit = val;
     prefs.putFloat("suhuOn", tempHotLimit);
-    Serial.print("[BLYNK V5] Batas Suhu ON -> "); Serial.print(tempHotLimit, 1); Serial.println(" °C");
+    Serial.print("[BLYNK V5] Batas Suhu ON -> "); Serial.print(tempHotLimit, 1); Serial.println(" C");
+    applyAutoControl();
+  } else {
+    Serial.print("[WARNING V5] Nilai ditolak: "); Serial.print(val, 1);
+    Serial.print(" C (harus 20-35 & > V6="); Serial.print(tempCoolLimit, 1); Serial.println(" C)");
   }
 }
 
@@ -287,7 +321,11 @@ BLYNK_WRITE(V6) {
   if (val >= 18.0 && val <= 34.0 && val < tempHotLimit) {
     tempCoolLimit = val;
     prefs.putFloat("suhuOff", tempCoolLimit);
-    Serial.print("[BLYNK V6] Batas Suhu OFF -> "); Serial.print(tempCoolLimit, 1); Serial.println(" °C");
+    Serial.print("[BLYNK V6] Batas Suhu OFF -> "); Serial.print(tempCoolLimit, 1); Serial.println(" C");
+    applyAutoControl();
+  } else {
+    Serial.print("[WARNING V6] Nilai ditolak: "); Serial.print(val, 1);
+    Serial.print(" C (harus 18-34 & < V5="); Serial.print(tempHotLimit, 1); Serial.println(" C)");
   }
 }
 
@@ -297,18 +335,53 @@ BLYNK_WRITE(V7) {
     maxMistDuration = (unsigned long)durSec * 1000UL;
     prefs.putULong("maksDur", (unsigned long)durSec);
     Serial.print("[BLYNK V7] Maks Durasi Semprot -> "); Serial.print(durSec); Serial.println(" detik");
+    applyAutoControl();
+  } else {
+    Serial.print("[WARNING V7] Nilai ditolak: "); Serial.print(durSec);
+    Serial.println(" dtk (harus 5-3600 dtk)");
   }
 }
 
-// Sinkronisasi status tombol & batas suhu saat HP / ESP32 terhubung
+// Sinkronisasi mode & batas suhu saat ESP32 terhubung (JANGAN sync V4 agar tidak menimpa Mode AUTO jadi MANUAL)
 BLYNK_CONNECTED() {
-  Blynk.syncVirtual(V3, V4, V5, V6, V7);
+  Blynk.syncVirtual(V3, V5, V6, V7);
   Blynk.virtualWrite(V1, currentTemp);
   Blynk.virtualWrite(V2, currentHumidity);
-  Serial.println("[BLYNK] Sinkronisasi data V1-V7 selesai.");
+  Blynk.virtualWrite(V4, isMistingActive ? 1 : 0);
+  Serial.println("[BLYNK] Sinkronisasi V3, V5-V7 selesai (V4 dikirim dari status aktual ESP32).");
 }
 
-// --- 10B. KIRIM DATA SUHU & KELEMBABAN KE DATABASE HOSTING (TIAP 30 DETIK) ---
+// --- 10D. AMBIL INTERVAL KIRIM DB DARI HOSTING (1/2/5 MENIT DARI MENU AKUN) ---
+void syncIntervalFromHosting() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  WiFiClient client;
+  HTTPClient http;
+  http.setTimeout(3000);
+  http.begin(client, intervalUrl);
+  int code = http.GET();
+  if (code == 200) {
+    String body = http.getString();
+    int idx = body.indexOf("\"interval_kirim_dtk\":");
+    if (idx >= 0) {
+      int start = idx + 21;
+      while (start < (int)body.length() && (body[start] == ' ' || body[start] == ':')) start++;
+      int val = body.substring(start).toInt();
+      if (val >= 10 && val <= 3600) {
+        unsigned long nextMs = (unsigned long)val * 1000UL;
+        if (nextMs != dbSendIntervalMs) {
+          dbSendIntervalMs = nextMs;
+          prefs.putULong("dbIntSec", (unsigned long)val);
+          Serial.print("[CONFIG] Interval kirim DB diperbarui -> ");
+          Serial.print(val); Serial.println(" detik");
+        }
+      }
+    }
+  }
+  http.end();
+}
+
+// --- 10E. KIRIM DATA SUHU & KELEMBABAN KE DATABASE HOSTING (INTERVAL DINAMIS) ---
 void sendDataToHosting() {
   if (WiFi.status() != WL_CONNECTED || currentTemp <= 0) return;
 
@@ -319,6 +392,7 @@ void sendDataToHosting() {
 
   String postData = "api_key=" + String(hostingApiKey) +
                     "&device_uid=KMB-06" +
+                    "&blynk_token=" + String(BLYNK_AUTH_TOKEN) +
                     "&suhu=" + String(currentTemp, 2) +
                     "&kelembaban=" + String(currentHumidity, 2) +
                     "&status_pompa=" + String(isMistingActive ? "MENYEMPROT (220V)" : "STANDBY (OFF)");
@@ -356,6 +430,23 @@ void setup() {
   tempHotLimit = prefs.getFloat("suhuOn", 28.0);
   tempCoolLimit = prefs.getFloat("suhuOff", 26.0);
   maxMistDuration = prefs.getULong("maksDur", 60) * 1000UL;
+  if (tempHotLimit <= tempCoolLimit || tempHotLimit < 20.0 || tempHotLimit > 35.0 || tempCoolLimit < 18.0 || tempCoolLimit > 34.0) {
+    tempHotLimit = 28.0;
+    tempCoolLimit = 26.0;
+    prefs.putFloat("suhuOn", tempHotLimit);
+    prefs.putFloat("suhuOff", tempCoolLimit);
+  }
+  if (maxMistDuration < 5000UL || maxMistDuration > 3600000UL) {
+    maxMistDuration = 60000UL;
+    prefs.putULong("maksDur", 60);
+  }
+  unsigned long savedDbSec = prefs.getULong("dbIntSec", 60);
+  if (savedDbSec < 10 || savedDbSec > 3600) savedDbSec = 60;
+  dbSendIntervalMs = savedDbSec * 1000UL;
+  Serial.print("[CONFIG] V5(ON)="); Serial.print(tempHotLimit, 1);
+  Serial.print(" C | V6(OFF)="); Serial.print(tempCoolLimit, 1);
+  Serial.print(" C | V7(Dur)="); Serial.print(maxMistDuration / 1000UL);
+  Serial.print("s | Interval DB="); Serial.print(savedDbSec); Serial.println("s");
 
   Wire.begin(21, 22); // SDA = GPIO 21, SCL = GPIO 22
   lcd.init();
@@ -397,10 +488,11 @@ void setup() {
   }
 
   delay(1000);
+  syncIntervalFromHosting();
   readSensorAndControl();
   sendDataToHosting();
+  lastDbSendTime = millis();
   timer.setInterval(2500L, readSensorAndControl);
-  timer.setInterval(30000L, sendDataToHosting);
 }
 
 // --- 12. LOOP UTAMA ---
@@ -409,6 +501,12 @@ void loop() {
     Blynk.run(); // Wajib dipanggil terus agar otomatis reconnect jika koneksi Blynk terputus
   }
   timer.run();
+
+  if (millis() - lastDbSendTime >= dbSendIntervalMs) {
+    lastDbSendTime = millis();
+    syncIntervalFromHosting();
+    sendDataToHosting();
+  }
 
   if (isMistingActive && (millis() - lastLcdSecondUpdate >= 500)) {
     lastLcdSecondUpdate = millis();

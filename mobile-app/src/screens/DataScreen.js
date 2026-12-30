@@ -30,11 +30,10 @@ export default function DataScreen({
 }) {
   const [rangeTab, setRangeTab] = useState('1h'); // '1h' | '1m' | '1b'
 
-  const latest = dbHistory[0] || {
-    suhu_celsius: 28.5,
-    kelembaban_rh: 65.0,
-    status_pompa: 'MENYEMPROT',
-  };
+  const latest = dbHistory[0] || null;
+  const latestTemp = latest ? parseFloat(latest.suhu_celsius) : NaN;
+  const latestHum = latest ? parseFloat(latest.kelembaban_rh) : NaN;
+  const hasLatest = latest !== null && !Number.isNaN(latestTemp) && latestTemp > 0;
 
   const visibleHistory = filterByRangeTab(dbHistory, ['waktu_masuk', 'jam_wib'], rangeTab);
 
@@ -66,10 +65,6 @@ export default function DataScreen({
               <Text style={styles.heroSub}>Rekaman terbaru dari database</Text>
             </View>
           </View>
-          <View style={styles.liveTag}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveTagText}>LIVE</Text>
-          </View>
         </View>
 
         <View style={styles.statGrid}>
@@ -78,8 +73,11 @@ export default function DataScreen({
               style={[
                 styles.statTileIcon,
                 {
-                  backgroundColor:
-                    parseFloat(latest.suhu_celsius) >= suhuOn ? '#DC2626' : '#EA580C',
+                  backgroundColor: !hasLatest
+                    ? '#64748B'
+                    : latestTemp >= suhuOn
+                      ? '#DC2626'
+                      : '#EA580C',
                 },
               ]}
             >
@@ -88,20 +86,20 @@ export default function DataScreen({
             <Text style={styles.statLabel}>SUHU MASUK</Text>
             <View style={styles.statValRow}>
               <Text style={styles.statVal}>
-                {parseFloat(latest.suhu_celsius).toFixed(1)}
+                {hasLatest ? latestTemp.toFixed(1) : '--'}
               </Text>
               <Text style={styles.statUnit}>°C</Text>
             </View>
           </View>
 
           <View style={styles.statTile}>
-            <View style={[styles.statTileIcon, { backgroundColor: '#0284C7' }]}>
+            <View style={[styles.statTileIcon, { backgroundColor: hasLatest ? '#0284C7' : '#64748B' }]}>
               <Ionicons name="water" size={14} color="#FFFFFF" />
             </View>
             <Text style={styles.statLabel}>KELEMBABAN</Text>
             <View style={styles.statValRow}>
               <Text style={styles.statVal}>
-                {parseFloat(latest.kelembaban_rh).toFixed(1)}
+                {hasLatest && !Number.isNaN(latestHum) ? latestHum.toFixed(1) : '--'}
               </Text>
               <Text style={styles.statUnit}>%</Text>
             </View>
@@ -113,8 +111,12 @@ export default function DataScreen({
             </View>
             <Text style={styles.statLabel}>INTERVAL</Text>
             <View style={styles.statValRow}>
-              <Text style={styles.statVal}>{intervalDb}</Text>
-              <Text style={styles.statUnit}>dtk</Text>
+              <Text style={styles.statVal}>
+                {intervalDb >= 60 && intervalDb % 60 === 0 ? intervalDb / 60 : intervalDb}
+              </Text>
+              <Text style={styles.statUnit}>
+                {intervalDb >= 60 && intervalDb % 60 === 0 ? 'mnt' : 'dtk'}
+              </Text>
             </View>
           </View>
         </View>
@@ -123,21 +125,7 @@ export default function DataScreen({
           <View style={styles.heroFooterItem}>
             <Ionicons name="time-outline" size={14} color="#15803D" />
             <Text style={styles.heroFooterText}>
-              Log terakhir: {latest.jam_wib || '--:--:--'} WIB
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.heroFooterPill,
-              {
-                backgroundColor: (latest.status_pompa || '').includes('MENYEMPROT')
-                  ? '#0284C7'
-                  : '#15803D',
-              },
-            ]}
-          >
-            <Text style={styles.heroFooterStatus}>
-              {(latest.status_pompa || 'SIAGA').toUpperCase()}
+              Log terakhir: {hasLatest && latest.jam_wib ? `${latest.jam_wib} WIB` : '--:--:-- WIB'}
             </Text>
           </View>
         </View>

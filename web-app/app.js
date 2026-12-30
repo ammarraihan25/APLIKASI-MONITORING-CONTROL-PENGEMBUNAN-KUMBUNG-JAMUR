@@ -7,14 +7,19 @@
   'use strict';
 
   const BLYNK_BASE_URL = 'https://blynk.cloud/external/api';
-  const DEFAULT_BLYNK_TOKEN = 'DRz1yuW6X1N7tsC-39DsSSnRx54YlB1b';
-  const DEFAULT_HOSTING_API = 'http://kumbungjamurklp6.trpl24ab.com/api.php';
+  const DEFAULT_BLYNK_TOKEN = '';
+  const DEFAULT_HOSTING_API = 'https://kumbungjamurklp6.trpl24ab.com/api.php';
 
-  // Gunakan /api.php (same-origin) di hosting cPanel maupun dev_server.py lokal agar bebas CORS
+  // Gunakan /api.php lokal saat preview di localhost atau di domain API utama;
+  // jika diakses dari subdomain lain (mis. https://tanijamur.trpl24ab.com), arahkan ke HTTPS API hosting.
+  const isLocalHost =
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1';
+  const isApiHost = window.location.hostname === 'kumbungjamurklp6.trpl24ab.com';
   const HOSTING_API_URL =
-    window.location.protocol === 'file:'
-      ? DEFAULT_HOSTING_API
-      : `${window.location.origin}/api.php`;
+    isLocalHost || isApiHost
+      ? `${window.location.origin}/api.php`
+      : DEFAULT_HOSTING_API;
 
   const ICONS = {
     home: '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
@@ -69,32 +74,38 @@
     loggedIn: false,
     authTab: 'login',
     activeTab: 'kumbung',
+    panenSubTab: 'catat',
+    analysisBatchId: 'aktif',
     panenRange: '1h',
     dataRange: '1h',
     reportType: 'panen',
     reportPeriod: 'hari',
     pendingUsername: '',
     tempFotoInput: null,
-    blynkToken: localStorage.getItem('tani_jamur_token') || DEFAULT_BLYNK_TOKEN,
+    editingHarvestId: null,
+    editingHarvestMode: 'total',
+    harvestMode: 'total',
+    rackList: ['Rak 1', 'Rak 2', 'Rak 3', 'Rak 4'],
+    batches: [],
+    activeBatch: null,
+    expandedBatchIds: {},
+    tempHsMode: 'total',
+    hsCreatingNew: false,
+    tempIntervalSec: 60,
+    blynkToken: '',
     dbConnected: false,
     iotOnline: null,
-    temp: 26.4,
-    hum: 84.2,
+    temp: 0,
+    hum: 0,
     suhuOn: 28.0,
     suhuOff: 26.0,
     maksDurasi: 60,
-    intervalDb: 30,
+    intervalDb: 60,
     modeKerja: 'Auto',
     pumpOn: false,
     lastControlAt: 0,
     lastSyncTime: getTimeHHMM(),
-    dbHistory: [
-      { jam_wib: '19:28:00', suhu_celsius: 28.5, kelembaban_rh: 65.0, status_pompa: 'MENYEMPROT' },
-      { jam_wib: '19:27:30', suhu_celsius: 27.8, kelembaban_rh: 71.2, status_pompa: 'STANDBY (OFF)' },
-      { jam_wib: '19:27:00', suhu_celsius: 26.2, kelembaban_rh: 78.4, status_pompa: 'STANDBY (OFF)' },
-      { jam_wib: '19:26:30', suhu_celsius: 26.5, kelembaban_rh: 79.1, status_pompa: 'STANDBY (OFF)' },
-      { jam_wib: '19:26:00', suhu_celsius: 28.1, kelembaban_rh: 68.4, status_pompa: 'MENYEMPROT' },
-    ],
+    dbHistory: [],
     harvestLogs: [],
     user: {
       username: 'petani_jamur_klp6',
@@ -134,9 +145,20 @@
     return Boolean(token && token !== 'MASUKKAN_BLYNK_AUTH_TOKEN_ANDA' && token.length >= 10);
   }
 
+  function formatIntervalShort(sec) {
+    const s = parseInt(sec, 10) || 60;
+    if (s >= 60 && s % 60 === 0) return { val: String(s / 60), unit: 'mnt', label: `${s / 60} menit (${s} dtk)` };
+    return { val: String(s), unit: 'dtk', label: `${s} detik` };
+  }
+
+  function isSameDay(a, b) {
+    return a && b && a.y === b.y && a.m === b.m && a.d === b.d;
+  }
+
   function persistUser() {
     try {
-      localStorage.setItem('tani_jamur_user', JSON.stringify(state.user));
+      const toSave = { ...state.user, blynk_token: state.blynkToken || '' };
+      localStorage.setItem('tani_jamur_user', JSON.stringify(toSave));
     } catch (_) {}
   }
 
@@ -147,6 +169,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && parsed.username) {
           state.user = { ...state.user, ...parsed };
+          state.blynkToken = (parsed.blynk_token || '').trim();
           state.loggedIn = true;
         }
       }
@@ -171,19 +194,40 @@
   async function syncAll() {
     state.lastSyncTime = getTimeHHMM();
     try {
-      const res = await fetch(`${HOSTING_API_URL}?action=status`);
+      const uParam = state.user && state.user.username ? `&username=${encodeURIComponent(state.user.username)}` : '';
+      const res = await fetch(`${HOSTING_API_URL}?action=status${uParam}`);
       if (res.ok) {
         const data = await res.json();
         if (data && data.ok) {
           state.dbConnected = true;
-          if (data.telemetry) {
-            const t = parseFloat(data.telemetry.suhu_celsius);
-            const h = parseFloat(data.telemetry.kelembaban_rh);
-            if (!Number.isNaN(t)) state.temp = t;
-            if (!Number.isNaN(h)) state.hum = h;
-            if (Date.now() - state.lastControlAt > 35000) {
-              state.pumpOn = (data.telemetry.status_pompa || '').includes('MENYEMPROT');
+          const hasValidTok = isTokenValid(state.blynkToken);
+          const serverLinked = data.device_linked !== false && hasValidTok;
+          if (!serverLinked) {
+            // Akun belum menautkan Auth Token Blynk — jangan tampilkan data sensor perangkat lain!
+            state.temp = 0;
+            state.hum = 0;
+            state.pumpOn = false;
+            state.dbHistory = [];
+          } else {
+            if (data.telemetry) {
+              const t = parseFloat(data.telemetry.suhu_celsius);
+              const h = parseFloat(data.telemetry.kelembaban_rh);
+              if (!Number.isNaN(t)) state.temp = t;
+              if (!Number.isNaN(h)) state.hum = h;
+              if (Date.now() - state.lastControlAt > 35000) {
+                state.pumpOn = (data.telemetry.status_pompa || '').includes('MENYEMPROT');
+              }
+            } else {
+              state.temp = 0;
+              state.hum = 0;
             }
+            if (Array.isArray(data.history)) {
+              state.dbHistory = data.history;
+            }
+          }
+          if (data.interval_kirim_dtk !== undefined && Date.now() - state.lastControlAt > 5000) {
+            const iv = parseInt(data.interval_kirim_dtk, 10);
+            if (Number.isFinite(iv) && iv >= 10 && iv <= 3600) state.intervalDb = iv;
           }
           if (data.device) {
             if (Date.now() - state.lastControlAt > 10000) {
@@ -192,13 +236,22 @@
               state.maksDurasi = parseInt(data.device.maks_durasi_dtk || 60, 10);
               state.modeKerja = data.device.mode_kerja || 'Auto';
             }
-            state.intervalDb = parseInt(data.device.interval_kirim_dtk || 30, 10);
-          }
-          if (Array.isArray(data.history) && data.history.length > 0) {
-            state.dbHistory = data.history;
+            if (data.interval_kirim_dtk === undefined) {
+              state.intervalDb = parseInt(data.device.interval_kirim_dtk || 60, 10);
+            }
           }
           if (Array.isArray(data.harvests)) {
             state.harvestLogs = data.harvests;
+          }
+          if (Array.isArray(data.batches)) {
+            state.batches = data.batches;
+            state.activeBatch = data.active_batch || data.batches.find((b) => b.status === 'aktif') || null;
+          }
+          if (data.harvest_settings) {
+            state.harvestMode = data.harvest_settings.harvest_mode === 'rak' ? 'rak' : 'total';
+            if (Array.isArray(data.harvest_settings.rack_list) && data.harvest_settings.rack_list.length > 0) {
+              state.rackList = data.harvest_settings.rack_list;
+            }
           }
         }
       } else {
@@ -208,11 +261,11 @@
       state.dbConnected = false;
     }
 
-    // Sinkronkan status Mode (V3), Pompa (V4), & Online/Offline ESP32 dari Blynk Cloud
+    // Sinkronkan status Mode (V3), Pompa (V4), Batas Suhu (V5-V6), Durasi (V7), & Online/Offline ESP32 dari Blynk Cloud
     if (isTokenValid(state.blynkToken)) {
       try {
         const [resPins, resConn] = await Promise.all([
-          fetch(`${BLYNK_BASE_URL}/get?token=${encodeURIComponent(state.blynkToken)}&v3&v4`),
+          fetch(`${BLYNK_BASE_URL}/get?token=${encodeURIComponent(state.blynkToken)}&v3&v4&v5&v6&v7`),
           fetch(`${BLYNK_BASE_URL}/isHardwareConnected?token=${encodeURIComponent(state.blynkToken)}`),
         ]);
         if (resConn.ok) {
@@ -225,6 +278,12 @@
           if (pins) {
             if (pins.v3 !== undefined) state.modeKerja = Number(pins.v3) === 1 ? 'Manual' : 'Auto';
             if (pins.v4 !== undefined) state.pumpOn = Number(pins.v4) === 1;
+            const v5 = parseFloat(pins.v5);
+            const v6 = parseFloat(pins.v6);
+            const v7 = parseInt(pins.v7, 10);
+            if (!Number.isNaN(v5) && v5 >= 20 && v5 <= 35) state.suhuOn = v5;
+            if (!Number.isNaN(v6) && v6 >= 18 && v6 <= 34) state.suhuOff = v6;
+            if (Number.isFinite(v7) && v7 >= 5 && v7 <= 3600) state.maksDurasi = v7;
           }
         }
       } catch (_) {}
@@ -243,15 +302,28 @@
     }
   }
 
+  async function blynkBatchUpdate(paramsObj) {
+    if (!isTokenValid(state.blynkToken)) return false;
+    try {
+      const qs = Object.entries(paramsObj)
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join('&');
+      const res = await fetch(`${BLYNK_BASE_URL}/batch/update?token=${encodeURIComponent(state.blynkToken)}&${qs}`);
+      return res.ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function handleTogglePump(val) {
     state.lastControlAt = Date.now();
     const isOn = val === 1;
     state.pumpOn = isOn;
-    if (isOn) state.modeKerja = 'Manual';
+    state.modeKerja = 'Manual';
     renderAll();
 
-    if (isOn) await blynkUpdate('v3=1');
-    const ok = await blynkUpdate(`v4=${val}`);
+    // Kirim V3=1 (Manual) dulu lalu V4=val agar tombol ON maupun OFF selalu langsung dieksekusi ESP32
+    const ok = await blynkBatchUpdate({ v3: 1, v4: val });
     apiPost('control_pump', { state: val, alasan: 'MANUAL' });
 
     if (!ok) showToast('Gagal mengirim perintah pompa ke Blynk.', 'error');
@@ -262,11 +334,10 @@
     state.lastControlAt = Date.now();
     const isManual = mode === 'Manual';
     state.modeKerja = mode;
-    if (!isManual) state.pumpOn = false;
     renderAll();
 
+    // Saat pindah ke Auto, kirim HANYA V3=0 agar ESP32 langsung mengambil alih kontrol pompa sesuai V5/V6/V7
     const ok = await blynkUpdate(`v3=${isManual ? 1 : 0}`);
-    if (!isManual) await blynkUpdate('v4=0');
     apiPost('update_config', {
       suhu_nyala_min: state.suhuOn,
       suhu_mati_max: state.suhuOff,
@@ -297,7 +368,7 @@
       state.suhuOff = Math.max(18.0, next);
     }
     renderAll();
-    await Promise.all([
+    const [, blynkOk] = await Promise.all([
       apiPost('update_config', {
         suhu_nyala_min: state.suhuOn,
         suhu_mati_max: state.suhuOff,
@@ -305,9 +376,10 @@
         mode_kerja: state.modeKerja,
         durasi_pilihan: `${state.maksDurasi} dtk`,
       }),
-      blynkUpdate(`v5=${state.suhuOn}&v6=${state.suhuOff}&v7=${state.maksDurasi}`),
+      blynkBatchUpdate({ v5: state.suhuOn, v6: state.suhuOff, v7: state.maksDurasi }),
     ]);
-    showToast(`Batas suhu diperbarui: ON ${state.suhuOn.toFixed(1)}°C / OFF ${state.suhuOff.toFixed(1)}°C`, 'success');
+    if (!blynkOk) showToast('Gagal mengirim batas suhu ke Blynk Cloud.', 'error');
+    else showToast(`Batas suhu terkirim ke ESP32: ON ${state.suhuOn.toFixed(1)}°C / OFF ${state.suhuOff.toFixed(1)}°C`, 'success');
   }
 
   async function handleSaveDurasi() {
@@ -317,7 +389,7 @@
     state.lastControlAt = Date.now();
     document.getElementById('kontrol-durasi-input').value = String(val);
     renderAll();
-    await Promise.all([
+    const [, blynkOk] = await Promise.all([
       apiPost('update_config', {
         suhu_nyala_min: state.suhuOn,
         suhu_mati_max: state.suhuOff,
@@ -325,9 +397,10 @@
         mode_kerja: state.modeKerja,
         durasi_pilihan: `${val} dtk`,
       }),
-      blynkUpdate(`v5=${state.suhuOn}&v6=${state.suhuOff}&v7=${val}`),
+      blynkBatchUpdate({ v5: state.suhuOn, v6: state.suhuOff, v7: val }),
     ]);
-    showToast(`Durasi maksimal disimpan: ${val} detik`, 'success');
+    if (!blynkOk) showToast('Gagal mengirim durasi ke Blynk Cloud.', 'error');
+    else showToast(`Durasi maksimal terkirim ke ESP32: ${val} detik`, 'success');
   }
 
   // ---- DATE FILTERING FOR PDF & TABLES ----
@@ -395,16 +468,18 @@
     const arcPath = `M ${sx} ${sy} A ${rArc} ${rArc} 0 1 1 ${ex} ${ey}`;
     const arcLen = 2 * Math.PI * rArc * (sweepDeg / 360);
 
-    const tClamped = Math.max(20, Math.min(32, state.temp));
-    const ratio = (tClamped - 20) / 12;
-    const activeLen = Math.max(8, ratio * arcLen);
+    const hasTok = isTokenValid(state.blynkToken);
+    const hasReading = hasTok && state.temp > 0;
+    const tClamped = Math.max(20, Math.min(32, hasReading ? state.temp : 20));
+    const ratio = hasReading ? (tClamped - 20) / 12 : 0;
+    const activeLen = hasReading ? Math.max(8, ratio * arcLen) : 0;
     const pAngle = toRad(startDeg + ratio * sweepDeg);
     const px = cx + rArc * Math.cos(pAngle);
     const py = cy + rArc * Math.sin(pAngle);
 
-    const isHot = state.temp >= state.suhuOn;
-    const isDry = state.hum < 70.0;
-    const arcColor = isHot ? '#DC2626' : state.temp >= state.suhuOff ? '#16A34A' : '#0284C7';
+    const isHot = hasReading && state.temp >= state.suhuOn;
+    const isDry = hasReading && state.hum < 70.0;
+    const arcColor = !hasReading ? '#94A3B8' : isHot ? '#DC2626' : state.temp >= state.suhuOff ? '#16A34A' : '#0284C7';
 
     document.getElementById('gauge-track').setAttribute('d', arcPath);
     const activeEl = document.getElementById('gauge-active');
@@ -418,34 +493,41 @@
     knob.setAttribute('stroke', arcColor);
 
     const pill = document.getElementById('dial-status-pill');
-    pill.textContent = isHot ? 'PANAS' : 'SEJUK';
-    pill.className = `dial-status-pill ${isHot ? 'bg-red' : 'bg-green'}`;
+    pill.textContent = !hasTok ? 'BELUM DISET' : !hasReading ? 'MENUNGGU' : isHot ? 'PANAS' : 'SEJUK';
+    pill.className = `dial-status-pill ${!hasReading ? 'bg-slate' : isHot ? 'bg-red' : 'bg-green'}`;
 
     const dTemp = document.getElementById('dial-temp');
-    dTemp.textContent = `${state.temp.toFixed(1)}°C`;
-    dTemp.style.color = isHot ? '#DC2626' : '#0F172A';
+    dTemp.textContent = hasReading ? `${state.temp.toFixed(1)}°C` : '--°C';
+    dTemp.style.color = !hasReading ? '#64748B' : isHot ? '#DC2626' : '#0F172A';
 
     const rhChip = document.getElementById('dial-rh-chip');
-    rhChip.className = `dial-rh-chip ${isDry ? 'bg-amber' : 'bg-blue'}`;
-    document.getElementById('dial-rh-text').textContent = `RH ${state.hum.toFixed(1)}%`;
+    rhChip.className = `dial-rh-chip ${!hasReading ? 'bg-slate' : isDry ? 'bg-amber' : 'bg-blue'}`;
+    document.getElementById('dial-rh-text').textContent = hasReading ? `RH ${state.hum.toFixed(1)}%` : 'RH --%';
   }
 
   function renderSensorChart() {
     const svg = document.getElementById('sensor-chart-svg');
     const xaxis = document.getElementById('sensor-chart-xaxis');
-    const raw =
-      state.dbHistory.length >= 2
-        ? state.dbHistory.slice(0, 6).reverse()
-        : [
-            { jam_wib: '18:00', suhu_celsius: 26.5, kelembaban_rh: 82.0 },
-            { jam_wib: '18:30', suhu_celsius: 27.1, kelembaban_rh: 79.8 },
-            { jam_wib: '19:00', suhu_celsius: 28.2, kelembaban_rh: 69.5 },
-            { jam_wib: '19:30', suhu_celsius: 26.4, kelembaban_rh: 84.2 },
-          ];
-
     const W = 320, H = 140, padX = 14, padY = 14;
     const plotW = W - padX * 2;
     const plotH = H - padY * 2;
+    const hasTok = isTokenValid(state.blynkToken);
+    if (!hasTok || state.dbHistory.length < 2) {
+      svg.innerHTML = `
+        ${[0.2, 0.8]
+          .map(
+            (f) =>
+              `<line x1="${padX}" y1="${padY + plotH * f}" x2="${W - padX}" y2="${padY + plotH * f}" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="4 4"/>`
+          )
+          .join('')}
+        <text x="${W / 2}" y="${H / 2 + 4}" text-anchor="middle" fill="#64748B" font-size="11.5" font-weight="700">${
+          hasTok ? 'Menunggu minimal 2 data sensor dari ESP32.' : 'Hubungkan Token Blynk di menu Akun.'
+        }</text>
+      `;
+      xaxis.innerHTML = '';
+      return;
+    }
+    const raw = state.dbHistory.slice(0, 6).reverse();
     const temps = raw.map((r) => parseFloat(r.suhu_celsius) || 0);
     const hums = raw.map((r) => parseFloat(r.kelembaban_rh) || 0);
     const tMin = Math.min(20, ...temps) - 1;
@@ -495,15 +577,11 @@
 
   function renderHarvestBars() {
     const box = document.getElementById('harvest-bar-chart');
-    const bars =
-      state.harvestLogs.length > 0
-        ? state.harvestLogs.slice(0, 5).reverse()
-        : [
-            { tanggal: '01 Des', berat_kg: 9.6 },
-            { tanggal: '03 Des', berat_kg: 11.2 },
-            { tanggal: '05 Des', berat_kg: 13.0 },
-            { tanggal: '07 Des', berat_kg: 10.4 },
-          ];
+    if (!state.harvestLogs || state.harvestLogs.length === 0) {
+      box.innerHTML = '<div style="width:100%;height:126px;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:12px;font-weight:700;text-align:center;">Belum ada data panen pada akun ini.</div>';
+      return;
+    }
+    const bars = state.harvestLogs.slice(0, 5).reverse();
     const maxKg = Math.max(1, ...bars.map((b) => parseFloat(b.berat_kg) || 0));
     box.innerHTML = bars
       .map((item, idx) => {
@@ -561,6 +639,303 @@
     });
   }
 
+  function parseRackDetail(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    try {
+      const obj = JSON.parse(raw);
+      return obj && typeof obj === 'object' ? obj : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function calcDaysSince(isoDate, refDate = new Date()) {
+    if (!isoDate) return null;
+    const p = parseItemDate(isoDate);
+    if (!p) return null;
+    const start = new Date(p.y, p.m, p.d).getTime();
+    const ref = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate()).getTime();
+    return Math.floor((ref - start) / 86400000);
+  }
+
+  function formatShortDateId(isoDate) {
+    const p = parseItemDate(isoDate);
+    if (!p) return isoDate || '-';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    return `${String(p.d).padStart(2, '0')} ${months[p.m]} ${p.y}`;
+  }
+
+  function renderRackPreviewChips(count) {
+    const box = document.getElementById('hs-rack-preview');
+    if (!box) return;
+    const n = Math.max(0, parseInt(count, 10) || 0);
+    if (n === 0) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = Array.from({ length: n }, (_, i) => `<span class="rack-preview-chip">Rak ${i + 1}</span>`).join('');
+  }
+
+  function renderRackInputs(containerId, rackNames, existingMap = null, onChange = null) {
+    const wrap = document.getElementById(containerId);
+    if (!wrap) return;
+    const existing = existingMap || {};
+    wrap.innerHTML = rackNames
+      .map((name, idx) => {
+        const val = existing[name] !== undefined && Number(existing[name]) > 0 ? String(existing[name]) : '';
+        return `
+          <div class="rack-input-item">
+            <label for="${containerId}-${idx}">${escapeHtml(name)} (kg)</label>
+            <input id="${containerId}-${idx}" type="number" inputmode="decimal" step="0.1" min="0"
+              data-rack-name="${escapeHtml(name)}" value="${escapeHtml(val)}" placeholder="0.0" />
+          </div>`;
+      })
+      .join('');
+    if (onChange) {
+      wrap.querySelectorAll('input[data-rack-name]').forEach((inp) => {
+        inp.addEventListener('input', onChange);
+      });
+    }
+  }
+
+  function updateRackSubmitLabel() {
+    const lbl = document.getElementById('btn-save-harvest-label');
+    if (!lbl) return;
+    if (state.harvestMode !== 'rak') {
+      lbl.textContent = 'Simpan Panen';
+      return;
+    }
+    let sum = 0;
+    document.querySelectorAll('#harvest-rack-inputs input[data-rack-name]').forEach((inp) => {
+      const v = parseFloat(inp.value);
+      if (!Number.isNaN(v) && v > 0) sum += v;
+    });
+    lbl.textContent = sum > 0 ? `Simpan Panen • ${sum.toFixed(1)} kg` : 'Simpan Panen';
+  }
+
+  function renderHarvestAnalysis() {
+    const sel = document.getElementById('analysis-batch-select');
+    if (!sel) return;
+    const opts = [];
+    if (state.activeBatch) {
+      opts.push(`<option value="${escapeHtml(state.activeBatch.id_siklus)}">${escapeHtml(state.activeBatch.nama_batch)} (Aktif)</option>`);
+    }
+    state.batches
+      .filter((b) => !state.activeBatch || Number(b.id_siklus) !== Number(state.activeBatch.id_siklus))
+      .forEach((b) => {
+        opts.push(`<option value="${escapeHtml(b.id_siklus)}">${escapeHtml(b.nama_batch)} (Selesai)</option>`);
+      });
+    opts.push('<option value="all">Semua Riwayat Panen</option>');
+    sel.innerHTML = opts.join('');
+
+    let selectedVal = state.analysisBatchId;
+    if (selectedVal === 'aktif') {
+      selectedVal = state.activeBatch ? String(state.activeBatch.id_siklus) : 'all';
+    }
+    if (![...sel.options].some((o) => o.value === selectedVal)) {
+      selectedVal = sel.options[0] ? sel.options[0].value : 'all';
+    }
+    sel.value = selectedVal;
+    state.analysisBatchId = selectedVal;
+
+    // Sync custom themed dropdown UI
+    const ddLabel = document.getElementById('analysis-dropdown-label');
+    const ddMenu = document.getElementById('analysis-dropdown-menu');
+    const ddWrap = document.getElementById('analysis-dropdown');
+    const ddBtn = document.getElementById('analysis-dropdown-btn');
+    if (ddLabel && ddMenu) {
+      const selectedOpt = [...sel.options].find((o) => o.value === selectedVal);
+      ddLabel.textContent = selectedOpt ? selectedOpt.textContent : 'Semua Riwayat Panen';
+      ddMenu.innerHTML = [...sel.options]
+        .map((o) => {
+          const isActive = o.value === selectedVal;
+          return `<button type="button" class="custom-dropdown-option${isActive ? ' active' : ''}" role="option" aria-selected="${isActive}" data-dd-value="${escapeHtml(o.value)}">
+            <span>${escapeHtml(o.textContent)}</span>
+            <svg class="custom-dropdown-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </button>`;
+        })
+        .join('');
+      ddMenu.querySelectorAll('.custom-dropdown-option').forEach((optBtn) => {
+        optBtn.addEventListener('click', () => {
+          const nextVal = optBtn.dataset.ddValue;
+          state.analysisBatchId = nextVal;
+          sel.value = nextVal;
+          if (ddWrap) ddWrap.classList.remove('open');
+          if (ddBtn) ddBtn.setAttribute('aria-expanded', 'false');
+          renderHarvestAnalysis();
+        });
+      });
+    }
+
+    const batchObj = selectedVal === 'all' ? null : state.batches.find((b) => String(b.id_siklus) === selectedVal);
+    const rows =
+      selectedVal === 'all'
+        ? state.harvestLogs
+        : state.harvestLogs.filter((h) => String(h.id_siklus) === selectedVal);
+
+    const totalKg = rows.reduce((a, b) => a + (parseFloat(b.berat_kg) || 0), 0);
+    const avgKg = rows.length > 0 ? totalKg / rows.length : 0;
+
+    // Panen Perdana & Rata-rata Interval
+    let firstDayText = '—';
+    let firstSubText = batchObj ? `Tanam ${formatShortDateId(batchObj.tanggal_tanam)}` : 'Belum ada periode tanam';
+    let intervalText = 'Jeda: —';
+    const sortedDates = rows
+      .map((r) => parseItemDate(r.waktu_input) || parseItemDate(r.tanggal))
+      .filter(Boolean)
+      .map((p) => new Date(p.y, p.m, p.d).getTime())
+      .sort((a, b) => a - b);
+
+    if (batchObj && sortedDates.length > 0) {
+      const startP = parseItemDate(batchObj.tanggal_tanam);
+      if (startP) {
+        const startTs = new Date(startP.y, startP.m, startP.d).getTime();
+        const diffFirst = Math.floor((sortedDates[0] - startTs) / 86400000);
+        if (diffFirst >= 0) firstDayText = `H+${diffFirst}`;
+      }
+    }
+    if (sortedDates.length >= 2) {
+      let sumGap = 0;
+      for (let i = 1; i < sortedDates.length; i++) sumGap += (sortedDates[i] - sortedDates[i - 1]) / 86400000;
+      intervalText = `Jeda rata²: ${(sumGap / (sortedDates.length - 1)).toFixed(1)} hari`;
+    }
+
+    const baglogCount = batchObj
+      ? parseInt(batchObj.jumlah_baglog, 10) || 0
+      : state.batches.reduce((acc, b) => acc + (parseInt(b.jumlah_baglog, 10) || 0), 0);
+    const yieldText = baglogCount > 0 && totalKg > 0 ? `${Math.round((totalKg * 1000) / baglogCount)} g` : '—';
+    const yieldSub = baglogCount > 0 ? `dari ${baglogCount} baglog` : 'Isi jml baglog di pengaturan';
+
+    document.getElementById('ana-first-day').textContent = firstDayText;
+    document.getElementById('ana-first-sub').textContent = firstSubText;
+    document.getElementById('ana-total-kg').textContent = `${totalKg.toFixed(1)} kg`;
+    document.getElementById('ana-count-sub').textContent = `${rows.length} catatan panen`;
+    document.getElementById('ana-avg-kg').textContent = `${avgKg.toFixed(1)} kg`;
+    document.getElementById('ana-interval-sub').textContent = intervalText;
+    document.getElementById('ana-yield-baglog').textContent = yieldText;
+    document.getElementById('ana-baglog-sub').textContent = yieldSub;
+    document.getElementById('ana-total-baglog').textContent = baglogCount > 0 ? `${baglogCount}` : '—';
+    document.getElementById('ana-total-baglog-sub').textContent =
+      baglogCount > 0
+        ? batchObj
+          ? batchObj.status === 'aktif'
+            ? 'baglog pada periode aktif'
+            : 'baglog pada periode ini'
+          : `total dari ${state.batches.length} periode`
+        : 'Isi di Pengaturan Panen';
+
+    // Peringkat Rak (Sembunyikan kartu sepenuhnya untuk periode bermode Total Harian!)
+    const rackTotals = {};
+    rows.forEach((r) => {
+      const det = parseRackDetail(r.detail_rak);
+      if (!det) return;
+      Object.entries(det).forEach(([k, v]) => {
+        const kg = parseFloat(v) || 0;
+        if (kg > 0) rackTotals[k] = (rackTotals[k] || 0) + kg;
+      });
+    });
+    const rackListSorted = Object.entries(rackTotals).sort((a, b) => b[1] - a[1]);
+    const isTotalOnlyPeriod = batchObj
+      ? batchObj.mode_catat !== 'rak'
+      : rackListSorted.length === 0;
+    const rackCard = document.getElementById('ana-rack-card');
+    const bottomGrid = document.getElementById('ana-bottom-grid');
+    if (rackCard) rackCard.classList.toggle('hidden', isTotalOnlyPeriod);
+    if (bottomGrid) bottomGrid.classList.toggle('single-col', isTotalOnlyPeriod);
+
+    const rackBox = document.getElementById('ana-rack-bars');
+    if (!isTotalOnlyPeriod) {
+      if (rackListSorted.length === 0) {
+        rackBox.innerHTML = '<div class="empty-hint-box">Belum ada data panen pada periode <strong>Per Rak</strong> ini.</div>';
+      } else {
+        const maxR = Math.max(0.1, rackListSorted[0][1]);
+        rackBox.innerHTML = rackListSorted
+          .map(
+            ([name, kg], idx) => `
+            <div class="rack-bar-row">
+              <div class="rack-bar-head">
+                <span>${idx + 1}. ${escapeHtml(name)}</span>
+                <span>${kg.toFixed(1)} kg</span>
+              </div>
+              <div class="rack-bar-track">
+                <div class="rack-bar-fill" style="width:${Math.max(8, (kg / maxR) * 100).toFixed(0)}%;"></div>
+              </div>
+            </div>`
+          )
+          .join('');
+      }
+    }
+
+    // Riwayat Periode Tanam
+    const bList = document.getElementById('ana-batch-list');
+    if (state.batches.length === 0) {
+      bList.innerHTML = '<div class="empty-hint-box">Belum ada periode tanam. Klik <strong>+ Periode</strong> untuk menetapkan tanggal tanam pertama.</div>';
+    } else {
+      bList.innerHTML = state.batches
+        .map((b) => {
+          const bRows = state.harvestLogs.filter((h) => String(h.id_siklus) === String(b.id_siklus));
+          const bKg = bRows.reduce((a, c) => a + (parseFloat(c.berat_kg) || 0), 0);
+          const isAktif = b.status === 'aktif';
+          const isRak = b.mode_catat === 'rak';
+          const modeLabel = isRak ? `Per Rak (${(b.rack_list || []).length})` : 'Total Harian';
+          const baglogCount = parseInt(b.jumlah_baglog, 10) || 0;
+          const bKey = String(b.id_siklus);
+          const isOpen = !!state.expandedBatchIds[bKey];
+          return `
+            <div class="batch-item-card${isOpen ? ' open' : ''}" data-batch-id="${escapeHtml(bKey)}">
+              <button type="button" class="batch-item-head" aria-expanded="${isOpen ? 'true' : 'false'}">
+                <span class="batch-item-title">${escapeHtml(b.nama_batch)}</span>
+                <span class="batch-item-right">
+                  <span class="badge-solid ${isAktif ? 'badge-green' : 'badge-slate'}">${isAktif ? 'AKTIF' : 'SELESAI'}</span>
+                  <svg class="batch-item-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </span>
+              </button>
+              <div class="batch-item-collapse">
+                <div class="batch-item-detail">
+                  <div class="batch-detail-grid">
+                    <div class="batch-detail-cell">
+                      <span class="batch-detail-lbl">Mode Catat</span>
+                      <span class="batch-detail-val${isRak ? ' is-green' : ''}">${escapeHtml(modeLabel)}</span>
+                    </div>
+                    <div class="batch-detail-cell">
+                      <span class="batch-detail-lbl">Total Panen</span>
+                      <span class="batch-detail-val is-green">${bKg.toFixed(1)} kg</span>
+                    </div>
+                    <div class="batch-detail-cell">
+                      <span class="batch-detail-lbl">Tanggal Tanam</span>
+                      <span class="batch-detail-val">${escapeHtml(formatShortDateId(b.tanggal_tanam))}</span>
+                    </div>
+                    <div class="batch-detail-cell">
+                      <span class="batch-detail-lbl">Catatan Panen</span>
+                      <span class="batch-detail-val">${bRows.length} panen</span>
+                    </div>
+                    ${baglogCount > 0 ? `
+                    <div class="batch-detail-cell batch-detail-span">
+                      <span class="batch-detail-lbl">Total Baglog</span>
+                      <span class="batch-detail-val">${baglogCount} baglog</span>
+                    </div>` : ''}
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        })
+        .join('');
+
+      bList.querySelectorAll('.batch-item-head').forEach((headBtn) => {
+        headBtn.addEventListener('click', () => {
+          const card = headBtn.closest('.batch-item-card');
+          if (!card) return;
+          const id = card.dataset.batchId;
+          const nextOpen = !card.classList.contains('open');
+          card.classList.toggle('open', nextOpen);
+          headBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+          state.expandedBatchIds[id] = nextOpen;
+        });
+      });
+    }
+  }
+
   function renderTables() {
     // Panen Table
     const pRows = filterByRangeTab(state.harvestLogs, ['waktu_input', 'tanggal'], state.panenRange);
@@ -568,22 +943,91 @@
     pBody.innerHTML =
       pRows.length > 0
         ? pRows
-            .map(
-              (r) => `
+            .map((r) => {
+              const det = parseRackDetail(r.detail_rak);
+              const rackCount = det ? Object.values(det).filter((v) => parseFloat(v) > 0).length : 0;
+              const rackTag = rackCount > 0 ? `<span class="rack-badge-mini">${rackCount} rak</span>` : '';
+              const hBatch = r.id_siklus
+                ? state.batches.find((b) => Number(b.id_siklus) === Number(r.id_siklus))
+                : state.activeBatch;
+              let ageHtml = '';
+              if (hBatch && hBatch.tanggal_tanam) {
+                const rp = parseItemDate(r.waktu_input) || parseItemDate(r.tanggal);
+                if (rp) {
+                  const days = calcDaysSince(hBatch.tanggal_tanam, new Date(rp.y, rp.m, rp.d));
+                  if (days !== null && days >= 0) ageHtml = `<span class="date-age-sub">H+${days}</span>`;
+                }
+              }
+              return `
             <tr>
-              <td>${escapeHtml(r.tanggal || '-')}</td>
+              <td class="td-date">${escapeHtml(r.tanggal || '-')}${ageHtml}</td>
               <td class="td-weight">${(parseFloat(r.berat_kg) || 0).toFixed(1)} kg</td>
-              <td>${escapeHtml(r.catatan || '-')}</td>
-            </tr>`
-            )
+              <td class="td-note">${rackTag}${escapeHtml(r.catatan || '-')}</td>
+              <td class="text-right td-aksi">
+                <div class="row-actions">
+                  <button type="button" class="btn-row-edit" title="Edit" aria-label="Edit panen" data-edit-harvest="${escapeHtml(r.id_panen || '')}" data-h-date="${escapeHtml(r.tanggal || '-')}" data-h-berat="${escapeHtml(r.berat_kg || 0)}" data-h-note="${escapeHtml(r.catatan || '-')}" data-h-mode="${escapeHtml(r.mode_catat || 'total')}" data-h-detail="${escapeHtml(r.detail_rak || '')}">
+                    ${renderIcon('pencil', 13)}
+                    <span class="btn-row-label">Edit</span>
+                  </button>
+                  <button type="button" class="btn-row-del" title="Hapus" aria-label="Hapus panen" data-del-harvest="${escapeHtml(r.id_panen || '')}" data-h-date="${escapeHtml(r.tanggal || '-')}">
+                    ${renderIcon('trash', 13)}
+                    <span class="btn-row-label">Hapus</span>
+                  </button>
+                </div>
+              </td>
+            </tr>`;
+            })
             .join('')
-        : `<tr><td colspan="3" class="td-empty">Belum ada data pada ${getRangeLabel(state.panenRange)} terakhir.</td></tr>`;
+        : `<tr><td colspan="4" class="td-empty">Belum ada data pada ${getRangeLabel(state.panenRange)} terakhir.</td></tr>`;
+
+    pBody.querySelectorAll('[data-edit-harvest]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = parseInt(btn.getAttribute('data-edit-harvest'), 10);
+        if (!id) return showToast('Data belum memiliki ID database, sinkronkan dulu.', 'info');
+        state.editingHarvestId = id;
+        const hMode = btn.getAttribute('data-h-mode') === 'rak' ? 'rak' : 'total';
+        const det = parseRackDetail(btn.getAttribute('data-h-detail'));
+        state.editingHarvestMode = hMode && det ? 'rak' : 'total';
+        document.getElementById('edit-harvest-date-label').textContent = btn.getAttribute('data-h-date') || '-';
+        document.getElementById('edit-total-wrap').classList.toggle('hidden', state.editingHarvestMode === 'rak');
+        document.getElementById('edit-rack-wrap').classList.toggle('hidden', state.editingHarvestMode !== 'rak');
+        if (state.editingHarvestMode === 'rak') {
+          const names = [...new Set([...state.rackList, ...Object.keys(det || {})])];
+          renderRackInputs('edit-rack-inputs', names, det);
+        } else {
+          document.getElementById('edit-harvest-berat').value = String(parseFloat(btn.getAttribute('data-h-berat')) || '');
+        }
+        const note = btn.getAttribute('data-h-note') || '';
+        document.getElementById('edit-harvest-catatan').value = note === '-' ? '' : note;
+        openModal('modal-edit-harvest');
+      });
+    });
+
+    pBody.querySelectorAll('[data-del-harvest]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = parseInt(btn.getAttribute('data-del-harvest'), 10);
+        const tgl = btn.getAttribute('data-h-date') || '-';
+        if (!id) return showToast('Data belum memiliki ID database, sinkronkan dulu.', 'info');
+        if (!window.confirm(`Hapus data panen tanggal ${tgl}?`)) return;
+        const res = await apiPost('delete_harvest', { id_panen: id, username: state.user.username });
+        if (res.ok) {
+          state.harvestLogs = state.harvestLogs.filter((x) => Number(x.id_panen) !== id);
+          renderAll();
+          showToast('Data panen berhasil dihapus.', 'success');
+        } else {
+          showToast((res.data && res.data.message) || 'Gagal menghapus data panen.', 'error');
+        }
+      });
+    });
 
     // Sensor Table
-    const sRows = filterByRangeTab(state.dbHistory, ['waktu_masuk', 'jam_wib'], state.dataRange);
+    const hasTokTbl = isTokenValid(state.blynkToken);
+    const sRows = hasTokTbl ? filterByRangeTab(state.dbHistory, ['waktu_masuk', 'jam_wib'], state.dataRange) : [];
     const sBody = document.getElementById('sensor-table-body');
     sBody.innerHTML =
-      sRows.length > 0
+      !hasTokTbl
+        ? '<tr><td colspan="4" class="td-empty">Belum ada perangkat terhubung. Masukkan Auth Token Blynk di menu Akun.</td></tr>'
+        : sRows.length > 0
         ? sRows
             .map((r) => {
               const suhu = parseFloat(r.suhu_celsius) || 0;
@@ -627,9 +1071,10 @@
     });
 
     // IoT Status Badges
-    const iotText = state.iotOnline === true ? 'ONLINE' : state.iotOnline === false ? 'OFFLINE' : 'MEMERIKSA';
-    const iotClass = state.iotOnline === true ? 'badge-green' : state.iotOnline === false ? 'badge-red' : 'badge-slate';
-    const iotBg = state.iotOnline === true ? 'bg-green' : state.iotOnline === false ? 'bg-red' : 'bg-slate';
+    const hasTok = isTokenValid(state.blynkToken);
+    const iotText = !hasTok ? 'BELUM DISET' : state.iotOnline === true ? 'ONLINE' : state.iotOnline === false ? 'OFFLINE' : 'MEMERIKSA';
+    const iotClass = !hasTok ? 'badge-slate' : state.iotOnline === true ? 'badge-green' : state.iotOnline === false ? 'badge-red' : 'badge-slate';
+    const iotBg = !hasTok ? 'bg-slate' : state.iotOnline === true ? 'bg-green' : state.iotOnline === false ? 'bg-red' : 'bg-slate';
 
     document.getElementById('iot-badge').className = `badge-solid ${iotClass}`;
     document.getElementById('iot-badge-text').textContent = iotText;
@@ -638,61 +1083,44 @@
     document.getElementById('sidebar-iot-text').textContent = iotText;
 
     // Climate Metrics
-    const isHot = state.temp >= state.suhuOn;
-    const isDry = state.hum < 70.0;
-    const tempPct = Math.max(8, Math.min(100, ((state.temp - 20) / 12) * 100));
-    const humPct = Math.max(8, Math.min(100, state.hum));
+    const hasReading = hasTok && state.temp > 0;
+    const isHot = hasReading && state.temp >= state.suhuOn;
+    const isDry = hasReading && state.hum < 70.0;
+    const tempPct = hasReading ? Math.max(8, Math.min(100, ((state.temp - 20) / 12) * 100)) : 0;
+    const humPct = hasReading ? Math.max(8, Math.min(100, state.hum)) : 0;
 
     renderGauge();
 
-    document.getElementById('tile-temp-icon').className = `icon-box-sm ${isHot ? 'bg-red' : 'bg-orange'}`;
+    document.getElementById('tile-temp-icon').className = `icon-box-sm ${!hasReading ? 'bg-slate' : isHot ? 'bg-red' : 'bg-orange'}`;
     const tChip = document.getElementById('tile-temp-chip');
-    tChip.textContent = isHot ? 'Tinggi' : 'Normal';
-    tChip.className = `mini-pill ${isHot ? 'bg-red' : 'bg-green'}`;
+    tChip.textContent = !hasReading ? '—' : isHot ? 'Tinggi' : 'Normal';
+    tChip.className = `mini-pill ${!hasReading ? 'bg-slate' : isHot ? 'bg-red' : 'bg-green'}`;
     const tVal = document.getElementById('tile-temp-val');
-    tVal.textContent = state.temp.toFixed(1);
-    tVal.style.color = isHot ? '#DC2626' : '#0F172A';
+    tVal.textContent = hasReading ? state.temp.toFixed(1) : '--';
+    tVal.style.color = !hasReading ? '#64748B' : isHot ? '#DC2626' : '#0F172A';
     const tBar = document.getElementById('tile-temp-bar');
     tBar.style.width = `${tempPct}%`;
     tBar.className = `progress-fill ${isHot ? 'bg-red' : 'bg-orange'}`;
     document.getElementById('tile-temp-hint').textContent = `Batas pompa ≥ ${state.suhuOn.toFixed(1)}°C`;
 
-    document.getElementById('tile-hum-icon').className = `icon-box-sm ${isDry ? 'bg-amber' : 'bg-blue'}`;
+    document.getElementById('tile-hum-icon').className = `icon-box-sm ${!hasReading ? 'bg-slate' : isDry ? 'bg-amber' : 'bg-blue'}`;
     const hChip = document.getElementById('tile-hum-chip');
-    hChip.textContent = isDry ? 'Kering' : 'Ideal';
-    hChip.className = `mini-pill ${isDry ? 'bg-amber' : 'bg-blue'}`;
+    hChip.textContent = !hasReading ? '—' : isDry ? 'Kering' : 'Ideal';
+    hChip.className = `mini-pill ${!hasReading ? 'bg-slate' : isDry ? 'bg-amber' : 'bg-blue'}`;
     const hVal = document.getElementById('tile-hum-val');
-    hVal.textContent = state.hum.toFixed(1);
-    hVal.style.color = isDry ? '#B45309' : '#0F172A';
+    hVal.textContent = hasReading ? state.hum.toFixed(1) : '--';
+    hVal.style.color = !hasReading ? '#64748B' : isDry ? '#B45309' : '#0F172A';
     const hBar = document.getElementById('tile-hum-bar');
     hBar.style.width = `${humPct}%`;
     hBar.className = `progress-fill ${isDry ? 'bg-amber' : 'bg-blue'}`;
 
-    // Conditional Insight Strip (Hidden when alertSuhu is OFF!)
-    const insight = document.getElementById('hero-insight');
-    if (!state.user.alertSuhu) {
-      insight.classList.add('hidden');
-    } else {
-      insight.classList.remove('hidden');
-      insight.className = `hero-insight ${isHot ? 'insight-red' : isDry ? 'insight-amber' : 'insight-green'}`;
-      document.getElementById('hero-insight-icon').innerHTML = renderIcon(
-        isHot ? 'flame' : isDry ? 'alert' : 'check-circle',
-        16
-      );
-      document.getElementById('hero-insight-text').textContent = isHot
-        ? `Suhu melewati batas (${state.suhuOn.toFixed(1)}°C), pengembunan dibutuhkan.`
-        : isDry
-        ? 'Kelembaban di bawah 70%, udara kumbung agak kering.'
-        : 'Iklim kumbung optimal untuk pertumbuhan miselium jamur.';
-    }
-
     // Pump & Controls (main + modal)
-    document.getElementById('pump-icon-circle').className = `icon-box-lg ${state.pumpOn ? 'bg-blue' : 'bg-green'}`;
+    document.getElementById('pump-icon-circle').className = 'icon-box-lg bg-green';
     document.getElementById('pump-sub').textContent =
       state.modeKerja === 'Auto'
         ? `Otomatis aktif ≥ ${state.suhuOn.toFixed(1)}°C`
         : `Kontrol manual • Maks ${state.maksDurasi}s`;
-    document.getElementById('pump-status-badge').className = `badge-solid ${state.pumpOn ? 'badge-blue' : 'badge-green'}`;
+    document.getElementById('pump-status-badge').className = `badge-solid ${state.pumpOn ? 'badge-green' : 'badge-dark'}`;
     document.getElementById('pump-status-text').textContent = state.pumpOn ? 'MENYEMPROT' : 'SIAGA';
 
     ['btn-mode-auto', 'modal-mode-auto'].forEach((id) => {
@@ -705,7 +1133,7 @@
       document.getElementById(id).className = `seg-btn ${!state.pumpOn ? 'active-dark' : ''}`;
     });
     ['btn-pump-on', 'modal-pump-on'].forEach((id) => {
-      document.getElementById(id).className = `seg-btn ${state.pumpOn ? 'active-blue' : ''}`;
+      document.getElementById(id).className = `seg-btn ${state.pumpOn ? 'active-dark' : ''}`;
     });
 
     // Desktop threshold & quick stats
@@ -721,30 +1149,79 @@
     document.getElementById('quick-harvest-count').textContent = `${state.harvestLogs.length}x`;
     document.getElementById('quick-db-status').textContent = state.dbConnected ? 'Terhubung' : 'Offline';
 
-    // Panen Summary
+    // Panen Sub-Tabs
+    document.querySelectorAll('[data-panen-subtab]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-panen-subtab') === state.panenSubTab);
+    });
+    document.getElementById('panen-view-catat').classList.toggle('hidden', state.panenSubTab !== 'catat');
+    document.getElementById('panen-view-analisis').classList.toggle('hidden', state.panenSubTab !== 'analisis');
+
+    // Panen Summary & Active Batch Strip
     document.getElementById('panen-count-pill').textContent = `${state.harvestLogs.length} DATA`;
     document.getElementById('panen-latest-kg').textContent = latestKg.toFixed(1);
     document.getElementById('panen-total-kg').textContent = totalKg.toFixed(1);
-    document.getElementById('panen-count-val').textContent = String(state.harvestLogs.length);
+    const activeAge = state.activeBatch ? calcDaysSince(state.activeBatch.tanggal_tanam) : null;
+    if (activeAge !== null && activeAge >= 0) {
+      document.getElementById('panen-third-label').textContent = 'UMUR SIKLUS';
+      document.getElementById('panen-count-val').textContent = `H+${activeAge}`;
+      document.getElementById('panen-third-unit').textContent = '';
+      document.getElementById('panen-batch-strip-text').textContent =
+        `${state.activeBatch.nama_batch} • Tanam ${formatShortDateId(state.activeBatch.tanggal_tanam)}`;
+    } else {
+      document.getElementById('panen-third-label').textContent = 'CATATAN';
+      document.getElementById('panen-count-val').textContent = String(state.harvestLogs.length);
+      document.getElementById('panen-third-unit').textContent = 'x';
+      document.getElementById('panen-batch-strip-text').textContent = 'Belum ada periode tanam aktif';
+    }
+
+    // Harvest Form Mode (Total vs Per Rak)
+    const isRackMode = state.harvestMode === 'rak';
+    document.getElementById('harvest-mode-chip').textContent = isRackMode ? `Per Rak (${state.rackList.length})` : 'Mode Total';
+    document.getElementById('harvest-total-wrap').classList.toggle('hidden', isRackMode);
+    document.getElementById('harvest-rack-wrap').classList.toggle('hidden', !isRackMode);
+    const rackBoxEl = document.getElementById('harvest-rack-inputs');
+    const existingKeys = [...rackBoxEl.querySelectorAll('input[data-rack-name]')].map((i) => i.getAttribute('data-rack-name'));
+    if (isRackMode && existingKeys.join('|') !== state.rackList.join('|')) {
+      renderRackInputs('harvest-rack-inputs', state.rackList, null, updateRackSubmitLabel);
+    }
+    updateRackSubmitLabel();
+
+    const akunHsSub = document.getElementById('akun-harvest-sub');
+    if (akunHsSub) {
+      const mText = isRackMode ? `Per Rak (${state.rackList.length})` : 'Mode Total';
+      akunHsSub.textContent = state.activeBatch
+        ? `${mText} • ${state.activeBatch.nama_batch}`
+        : `${mText} • Belum ada periode tanam`;
+    }
+
+    renderHarvestAnalysis();
 
     // Data Summary
-    const latestLog = state.dbHistory[0] || {
-      suhu_celsius: state.temp,
-      kelembaban_rh: state.hum,
-      status_pompa: state.pumpOn ? 'MENYEMPROT' : 'SIAGA',
-      jam_wib: '--:--:--',
-    };
-    const lSuhu = parseFloat(latestLog.suhu_celsius) || state.temp;
-    const lHum = parseFloat(latestLog.kelembaban_rh) || state.hum;
-    document.getElementById('data-temp-icon').className = `icon-box-sm mb-7 ${lSuhu >= state.suhuOn ? 'bg-red' : 'bg-orange'}`;
-    document.getElementById('data-latest-temp').textContent = lSuhu.toFixed(1);
-    document.getElementById('data-latest-hum').textContent = lHum.toFixed(1);
-    document.getElementById('data-interval').textContent = String(state.intervalDb);
-    document.getElementById('data-last-log').textContent = `Log terakhir: ${latestLog.jam_wib || '--:--:--'} WIB`;
-    const isSpray = (latestLog.status_pompa || '').includes('MENYEMPROT');
-    const dp = document.getElementById('data-pump-pill');
-    dp.textContent = (latestLog.status_pompa || 'SIAGA').toUpperCase();
-    dp.className = `badge-solid ${isSpray ? 'badge-blue' : 'badge-emerald'}`;
+    const latestLog = hasTok && state.dbHistory.length > 0 ? state.dbHistory[0] : null;
+    const lSuhu = latestLog ? (parseFloat(latestLog.suhu_celsius) || 0) : 0;
+    const lHum = latestLog ? (parseFloat(latestLog.kelembaban_rh) || 0) : 0;
+    const hasDataLog = latestLog !== null && lSuhu > 0;
+    document.getElementById('data-temp-icon').className = `icon-box-sm mb-7 ${!hasDataLog ? 'bg-slate' : lSuhu >= state.suhuOn ? 'bg-red' : 'bg-orange'}`;
+    document.getElementById('data-latest-temp').textContent = hasDataLog ? lSuhu.toFixed(1) : '--';
+    document.getElementById('data-latest-hum').textContent = hasDataLog ? lHum.toFixed(1) : '--';
+    const ivInfo = formatIntervalShort(state.intervalDb);
+    document.getElementById('data-interval').textContent = ivInfo.val;
+    document.getElementById('data-interval-unit').textContent = ivInfo.unit;
+    const deskIv = document.getElementById('desk-interval');
+    if (deskIv) deskIv.textContent = ivInfo.label;
+    const akunIvSub = document.getElementById('akun-interval-sub');
+    if (akunIvSub) akunIvSub.textContent = `Setiap ${ivInfo.label}`;
+    const akunTokSub = document.getElementById('akun-token-sub');
+    if (akunTokSub) {
+      akunTokSub.textContent = isTokenValid(state.blynkToken)
+        ? `Token aktif: ${state.blynkToken.slice(0, 6)}••••`
+        : 'Belum diset — 1 token per akun';
+    }
+    document.getElementById('data-last-log').textContent = hasDataLog
+      ? `Log terakhir: ${latestLog.jam_wib || '--:--:--'} WIB`
+      : hasTok
+        ? 'Log terakhir: menunggu data ESP32'
+        : 'Perangkat belum dihubungkan (menu Akun)';
 
     // Akun Screen & Sidebar User
     document.getElementById('profile-name').textContent = state.user.nama;
@@ -757,9 +1234,6 @@
     renderAvatar(document.getElementById('sidebar-avatar'), state.user.foto, initials);
     document.getElementById('akun-kontrol-sub').textContent =
       `ON ≥ ${state.suhuOn.toFixed(1)}°C • OFF ≤ ${state.suhuOff.toFixed(1)}°C • ${state.maksDurasi}s`;
-    const alertPill = document.getElementById('akun-alert-pill');
-    alertPill.textContent = state.user.alertSuhu ? 'AKTIF' : 'MATI';
-    alertPill.className = `toggle-pill ${state.user.alertSuhu ? 'on' : 'off'}`;
 
     // Modal Kontrol Live Values
     document.getElementById('kontrol-suhu-on-val').textContent = `${state.suhuOn.toFixed(1)}°C`;
@@ -811,16 +1285,30 @@
           <div class="kpi-card"><div class="kpi-label">RATA-RATA KELEMBABAN</div><div class="kpi-value">${avgRh.toFixed(1)} %</div></div>
         </div>`;
 
+    const batchMetaHtml =
+      isPanen && state.activeBatch
+        ? `<div><strong>Periode Tanam:</strong> ${escapeHtml(state.activeBatch.nama_batch)} (Tanam ${escapeHtml(formatShortDateId(state.activeBatch.tanggal_tanam))})</div>`
+        : '';
     const tableHtml = isPanen
       ? `<h2>Rincian Database Panen (${periodLabel})</h2>
         <table>
-          <thead><tr><th style="width:42px;text-align:center;">No</th><th style="width:130px;">Tanggal</th><th style="width:110px;">Berat Panen</th><th>Catatan</th></tr></thead>
+          <thead><tr><th style="width:42px;text-align:center;">No</th><th style="width:130px;">Tanggal</th><th style="width:110px;">Berat Panen</th><th>Catatan &amp; Rincian Rak</th></tr></thead>
           <tbody>${
             filteredHarvests.length > 0
               ? filteredHarvests
-                  .map(
-                    (h, i) => `<tr><td style="text-align:center;color:#64748B;">${i + 1}</td><td>${escapeHtml(h.tanggal || h.waktu_input || '-')}</td><td><strong style="color:#15803D;">${(parseFloat(h.berat_kg) || 0).toFixed(1)} kg</strong></td><td>${escapeHtml(h.catatan || '-')}</td></tr>`
-                  )
+                  .map((h, i) => {
+                    const det = parseRackDetail(h.detail_rak);
+                    const detStr = det
+                      ? Object.entries(det)
+                          .filter(([, v]) => parseFloat(v) > 0)
+                          .map(([k, v]) => `${k}: ${parseFloat(v).toFixed(1)}kg`)
+                          .join(' • ')
+                      : '';
+                    const noteOut = detStr
+                      ? `[${detStr}] ${h.catatan && h.catatan !== '-' ? h.catatan : ''}`.trim()
+                      : h.catatan || '-';
+                    return `<tr><td style="text-align:center;color:#64748B;">${i + 1}</td><td>${escapeHtml(h.tanggal || h.waktu_input || '-')}</td><td><strong style="color:#15803D;">${(parseFloat(h.berat_kg) || 0).toFixed(1)} kg</strong></td><td>${escapeHtml(noteOut)}</td></tr>`;
+                  })
                   .join('')
               : '<tr><td colspan="4" class="empty">Belum ada data panen pada periode ini.</td></tr>'
           }</tbody>
@@ -870,6 +1358,7 @@
         <div class="banner"><div><div class="brand">TANI JAMUR &bull; MONITORING &amp; CONTROL SYSTEM</div><h1>${title}</h1></div>
           <div class="pill">Periode ${periodLabel}<br/>${escapeHtml(periodDetail)}</div></div>
         <div class="meta"><div><strong>Downloaded by:</strong> ${escapeHtml(state.user.nama)} (@${escapeHtml(state.user.username)})</div>
+          ${batchMetaHtml}
           <div><strong>Tanggal Cetak:</strong> ${escapeHtml(printedAt)} WIB</div></div>
         ${kpiHtml}${tableHtml}
         <div class="footer"><div>Dokumen resmi Sistem Monitoring Kumbung Tani Jamur</div><div>Downloaded by @${escapeHtml(state.user.username)}</div></div>
@@ -957,10 +1446,26 @@
             username: u.username || username,
             nama: u.nama_lengkap || username,
             foto: u.foto_profil || null,
+            blynk_token: (u.blynk_token || '').trim(),
             alertSuhu: u.alert_suhu_kritis !== undefined ? Boolean(Number(u.alert_suhu_kritis)) : true,
             alertKering: u.alert_udara_kering !== undefined ? Boolean(Number(u.alert_udara_kering)) : true,
             bahasa: u.bahasa || 'Indonesia',
           };
+          state.blynkToken = state.user.blynk_token;
+          state.harvestMode = u.harvest_mode === 'rak' ? 'rak' : 'total';
+          try {
+            const parsedRacks = typeof u.rack_list === 'string' ? JSON.parse(u.rack_list) : u.rack_list;
+            if (Array.isArray(parsedRacks) && parsedRacks.length > 0) state.rackList = parsedRacks;
+          } catch (_) {}
+          state.iotOnline = null;
+          state.temp = 0;
+          state.hum = 0;
+          state.pumpOn = false;
+          state.dbHistory = [];
+          state.harvestLogs = [];
+          state.batches = [];
+          state.activeBatch = null;
+          state.analysisBatchId = 'aktif';
           state.loggedIn = true;
           persistUser();
           renderAll();
@@ -1015,10 +1520,18 @@
           username: u.username,
           nama: u.nama_lengkap,
           foto: u.foto_profil || null,
+          blynk_token: (u.blynk_token || '').trim(),
           alertSuhu: Boolean(Number(u.alert_suhu_kritis ?? 1)),
           alertKering: Boolean(Number(u.alert_udara_kering ?? 1)),
           bahasa: u.bahasa || 'Indonesia',
         };
+        state.blynkToken = state.user.blynk_token;
+        state.iotOnline = null;
+        state.temp = 0;
+        state.hum = 0;
+        state.pumpOn = false;
+        state.dbHistory = [];
+        state.harvestLogs = [];
         state.loggedIn = true;
         persistUser();
         closeModals();
@@ -1082,26 +1595,150 @@
       });
     });
 
-    // Harvest Form
+    // Panen Sub-Tab Switch & Analysis Batch Select
+    document.querySelectorAll('[data-panen-subtab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.panenSubTab = btn.getAttribute('data-panen-subtab') || 'catat';
+        renderAll();
+      });
+    });
+    document.getElementById('analysis-batch-select').addEventListener('change', (e) => {
+      state.analysisBatchId = e.target.value;
+      renderHarvestAnalysis();
+    });
+
+    // Custom themed dropdown toggle / click-outside / Escape
+    const anaDdWrap = document.getElementById('analysis-dropdown');
+    const anaDdBtn = document.getElementById('analysis-dropdown-btn');
+    if (anaDdWrap && anaDdBtn) {
+      anaDdBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isOpen = anaDdWrap.classList.toggle('open');
+        anaDdBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      });
+      document.addEventListener('click', (e) => {
+        if (!anaDdWrap.contains(e.target)) {
+          anaDdWrap.classList.remove('open');
+          anaDdBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && anaDdWrap.classList.contains('open')) {
+          anaDdWrap.classList.remove('open');
+          anaDdBtn.setAttribute('aria-expanded', 'false');
+          anaDdBtn.focus();
+        }
+      });
+    }
+
+    // Harvest Form (1 hari 1 kali input — mendukung Total & Per Rak!)
     document.getElementById('harvest-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const berat = parseFloat(document.getElementById('input-berat').value);
-      const catatan = document.getElementById('input-catatan').value.trim() || '-';
-      if (!berat || berat <= 0) return showToast('Masukkan berat panen yang valid.', 'error');
-      const now = new Date();
-      const tanggal = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-      const entry = { tanggal, berat_kg: berat, catatan, waktu_input: now.toISOString().slice(0, 19).replace('T', ' ') };
-      state.harvestLogs.unshift(entry);
-      document.getElementById('input-berat').value = '';
-      document.getElementById('input-catatan').value = '';
-      renderAll();
+      let berat = 0;
+      let catatan = '-';
+      let detailRakObj = null;
+      const modeCatat = state.harvestMode === 'rak' ? 'rak' : 'total';
 
-      const res = await apiPost('save_harvest', { username: state.user.username, tanggal, berat_kg: berat, catatan });
+      if (modeCatat === 'rak') {
+        detailRakObj = {};
+        document.querySelectorAll('#harvest-rack-inputs input[data-rack-name]').forEach((inp) => {
+          const val = parseFloat(inp.value);
+          if (!Number.isNaN(val) && val > 0) {
+            detailRakObj[inp.getAttribute('data-rack-name')] = Math.round(val * 100) / 100;
+            berat += val;
+          }
+        });
+        berat = Math.round(berat * 100) / 100;
+        catatan = document.getElementById('input-catatan-rak').value.trim() || '-';
+        if (berat <= 0) return showToast('Isi minimal 1 rak dengan berat > 0 kg.', 'error');
+      } else {
+        berat = parseFloat(document.getElementById('input-berat').value);
+        catatan = document.getElementById('input-catatan').value.trim() || '-';
+        if (!berat || berat <= 0) return showToast('Masukkan berat panen yang valid.', 'error');
+      }
+
+      const now = new Date();
+      const todayParts = { y: now.getFullYear(), m: now.getMonth(), d: now.getDate() };
+      const alreadyExists = state.harvestLogs.some((item) => {
+        const p = parseItemDate(item.waktu_input) || parseItemDate(item.tanggal);
+        return isSameDay(p, todayParts);
+      });
+      if (alreadyExists) {
+        return showToast('Input panen hari ini sudah ada. Gunakan tombol Edit pada Database Panen.', 'error');
+      }
+
+      const tanggal = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+      const payload = {
+        username: state.user.username,
+        id_siklus: state.activeBatch ? state.activeBatch.id_siklus : null,
+        tanggal,
+        berat_kg: berat,
+        mode_catat: modeCatat,
+        detail_rak: detailRakObj ? JSON.stringify(detailRakObj) : null,
+        catatan,
+      };
+      const res = await apiPost('save_harvest', payload);
       if (res.ok) {
+        state.harvestLogs.unshift({
+          ...payload,
+          id_panen: res.data && res.data.id_panen ? res.data.id_panen : undefined,
+          waktu_input: now.toISOString().slice(0, 19).replace('T', ' '),
+        });
+        document.getElementById('input-berat').value = '';
+        document.getElementById('input-catatan').value = '';
+        document.getElementById('input-catatan-rak').value = '';
+        document.querySelectorAll('#harvest-rack-inputs input[data-rack-name]').forEach((i) => { i.value = ''; });
+        renderAll();
         showToast(`Panen ${berat.toFixed(1)} kg tersimpan ke database!`, 'success');
         syncAll();
+      } else if (res.status === 409 || (res.data && res.data.duplicate)) {
+        showToast((res.data && res.data.message) || 'Input panen hari ini sudah ada.', 'error');
+        syncAll();
       } else {
-        showToast(`Panen ${berat.toFixed(1)} kg tersimpan lokal.`, 'info');
+        showToast((res.data && res.data.message) || 'Gagal menyimpan data panen.', 'error');
+      }
+    });
+
+    // Save Edited Harvest (Total & Per Rak)
+    document.getElementById('btn-save-edit-harvest').addEventListener('click', async () => {
+      const id = state.editingHarvestId;
+      if (!id) return;
+      const catatan = document.getElementById('edit-harvest-catatan').value.trim() || '-';
+      let berat = 0;
+      const body = { id_panen: id, username: state.user.username, catatan };
+
+      if (state.editingHarvestMode === 'rak') {
+        const det = {};
+        document.querySelectorAll('#edit-rack-inputs input[data-rack-name]').forEach((inp) => {
+          const v = parseFloat(inp.value);
+          if (!Number.isNaN(v) && v > 0) {
+            det[inp.getAttribute('data-rack-name')] = Math.round(v * 100) / 100;
+            berat += v;
+          }
+        });
+        berat = Math.round(berat * 100) / 100;
+        if (berat <= 0) return showToast('Isi minimal 1 rak dengan berat > 0 kg.', 'error');
+        body.berat_kg = berat;
+        body.mode_catat = 'rak';
+        body.detail_rak = JSON.stringify(det);
+      } else {
+        berat = parseFloat(document.getElementById('edit-harvest-berat').value);
+        if (!berat || berat <= 0) return showToast('Masukkan berat panen yang valid.', 'error');
+        body.berat_kg = berat;
+      }
+
+      const res = await apiPost('update_harvest', body);
+      if (res.ok) {
+        state.harvestLogs = state.harvestLogs.map((x) =>
+          Number(x.id_panen) === id
+            ? { ...x, berat_kg: berat, catatan, ...(body.detail_rak !== undefined ? { detail_rak: body.detail_rak, mode_catat: 'rak' } : {}) }
+            : x
+        );
+        closeModals();
+        renderAll();
+        showToast('Data panen berhasil diperbarui.', 'success');
+      } else {
+        showToast((res.data && res.data.message) || 'Gagal memperbarui data panen.', 'error');
       }
     });
 
@@ -1119,31 +1756,42 @@
           document.getElementById('pick-photo-label').textContent = state.tempFotoInput ? 'Ganti Foto Profil' : 'Pilih Foto Profil';
           document.getElementById('btn-remove-photo').classList.toggle('hidden', !state.tempFotoInput);
           openModal('modal-profile');
+        } else if (act === 'open-harvest-settings') {
+          state.hsCreatingNew = false;
+          renderHarvestSettingsModal();
+          openModal('modal-harvest-settings');
+        } else if (act === 'open-interval') {
+          state.tempIntervalSec = state.intervalDb || 60;
+          const isPreset = [60, 120, 300, 600].includes(state.tempIntervalSec);
+          document.querySelectorAll('[data-interval-sec]').forEach((b) => {
+            b.classList.toggle('active', parseInt(b.getAttribute('data-interval-sec'), 10) === state.tempIntervalSec);
+          });
+          const cInput = document.getElementById('interval-custom-input');
+          cInput.value = isPreset ? '' : String(Math.max(1, Math.round(state.tempIntervalSec / 60)));
+          openModal('modal-interval');
         } else if (act === 'open-token') {
-          document.getElementById('token-input').value = state.blynkToken;
+          document.getElementById('token-input').value = state.blynkToken || '';
           openModal('modal-token');
         } else if (act === 'open-report') {
           openModal('modal-report');
         } else if (act === 'refresh-db') {
           await syncAll();
           showToast('Data terbaru dari server berhasil dimuat!', 'success');
-        } else if (act === 'toggle-alert') {
-          state.user.alertSuhu = !state.user.alertSuhu;
-          state.user.alertKering = state.user.alertSuhu;
-          persistUser();
-          renderAll();
-          apiPost('update_account', {
-            username: state.user.username,
-            nama_lengkap: state.user.nama,
-            alert_suhu_kritis: state.user.alertSuhu ? 1 : 0,
-            alert_udara_kering: state.user.alertKering ? 1 : 0,
-            bahasa: state.user.bahasa,
-          });
-          showToast(`Peringatan iklim kritis: ${state.user.alertSuhu ? 'AKTIF' : 'MATI'}.`, 'info');
         } else if (act === 'logout') {
           clearInterval(syncTimer);
           localStorage.removeItem('tani_jamur_user');
           state.loggedIn = false;
+          state.blynkToken = '';
+          state.iotOnline = null;
+          state.temp = 0;
+          state.hum = 0;
+          state.pumpOn = false;
+          state.dbHistory = [];
+          state.harvestLogs = [];
+          state.batches = [];
+          state.activeBatch = null;
+          state.harvestMode = 'total';
+          state.rackList = ['Rak 1', 'Rak 2', 'Rak 3', 'Rak 4'];
           state.activeTab = 'kumbung';
           renderAll();
         }
@@ -1210,15 +1858,175 @@
     });
     document.getElementById('btn-save-durasi').addEventListener('click', handleSaveDurasi);
 
-    // Token Save
-    document.getElementById('btn-save-token').addEventListener('click', () => {
-      const t = document.getElementById('token-input').value.trim();
-      if (!t) return showToast('Token tidak boleh kosong.', 'error');
-      state.blynkToken = t;
-      localStorage.setItem('tani_jamur_token', t);
+    // Harvest Settings & Periode Tanam Modal Handlers (1 Periode = 1 Mode Tetap)
+    function isActiveBatchLocked() {
+      if (!state.activeBatch) return false;
+      return state.harvestLogs.some((h) => Number(h.id_siklus) === Number(state.activeBatch.id_siklus));
+    }
+
+    function renderHarvestSettingsModal() {
+      const ab = state.activeBatch;
+      const locked = !state.hsCreatingNew && isActiveBatchLocked();
+      state.tempHsMode = state.hsCreatingNew ? (state.tempHsMode || 'total') : (ab ? (ab.mode_catat === 'rak' ? 'rak' : 'total') : state.harvestMode);
+      const racksNow = state.hsCreatingNew
+        ? Math.max(1, parseInt(document.getElementById('hs-rack-count').value, 10) || state.rackList.length || 4)
+        : (ab && Array.isArray(ab.rack_list) && ab.rack_list.length > 0 ? ab.rack_list.length : state.rackList.length || 4);
+
+      document.getElementById('hs-modal-title').textContent = state.hsCreatingNew
+        ? 'Buat Periode Tanam Baru'
+        : 'Pengaturan Panen & Periode';
+      document.getElementById('hs-lock-notice').classList.toggle('hidden', !locked);
+      document.getElementById('hs-mode-group').classList.toggle('is-locked', locked);
+      document.getElementById('hs-mode-total').className = `seg-btn ${state.tempHsMode === 'total' ? 'active-green' : ''}`;
+      document.getElementById('hs-mode-rak').className = `seg-btn ${state.tempHsMode === 'rak' ? 'active-green' : ''}`;
+      document.getElementById('hs-rack-config').classList.toggle('hidden', state.tempHsMode !== 'rak');
+      const rcInp = document.getElementById('hs-rack-count');
+      rcInp.disabled = locked;
+      rcInp.value = String(racksNow);
+      renderRackPreviewChips(racksNow);
+
+      if (state.hsCreatingNew) {
+        document.getElementById('hs-batch-name').value = `Periode ${new Date().toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })}`;
+        document.getElementById('hs-batch-date').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('hs-batch-baglog').value = '';
+        document.getElementById('btn-save-harvest-settings').textContent = 'Buat Periode Baru';
+        document.getElementById('btn-start-new-batch').textContent = 'Batal';
+        document.getElementById('btn-start-new-batch').classList.remove('hidden');
+        document.getElementById('hs-btn-row').classList.remove('single');
+      } else {
+        document.getElementById('hs-batch-name').value = ab ? ab.nama_batch : `Periode ${new Date().toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })}`;
+        document.getElementById('hs-batch-date').value = ab ? ab.tanggal_tanam : new Date().toISOString().slice(0, 10);
+        document.getElementById('hs-batch-baglog').value = ab && parseInt(ab.jumlah_baglog, 10) > 0 ? String(ab.jumlah_baglog) : '';
+        document.getElementById('btn-save-harvest-settings').textContent = 'Simpan';
+        document.getElementById('btn-start-new-batch').textContent = '+ Periode Baru';
+        document.getElementById('btn-start-new-batch').classList.toggle('hidden', !ab);
+        document.getElementById('hs-btn-row').classList.toggle('single', !ab);
+      }
+    }
+
+    document.querySelectorAll('[data-hs-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!state.hsCreatingNew && isActiveBatchLocked()) return;
+        state.tempHsMode = btn.getAttribute('data-hs-mode') === 'rak' ? 'rak' : 'total';
+        document.getElementById('hs-mode-total').className = `seg-btn ${state.tempHsMode === 'total' ? 'active-green' : ''}`;
+        document.getElementById('hs-mode-rak').className = `seg-btn ${state.tempHsMode === 'rak' ? 'active-green' : ''}`;
+        document.getElementById('hs-rack-config').classList.toggle('hidden', state.tempHsMode !== 'rak');
+      });
+    });
+    document.getElementById('hs-rack-count').addEventListener('input', (e) => {
+      const n = parseInt(e.target.value, 10);
+      renderRackPreviewChips(Number.isFinite(n) ? n : 0);
+    });
+    const saveHarvestSettingsAndBatch = async (isNewBatch) => {
+      const rawCount = parseInt(document.getElementById('hs-rack-count').value, 10);
+      if (state.tempHsMode === 'rak' && (!Number.isFinite(rawCount) || rawCount < 1)) {
+        return showToast('Masukkan jumlah rak minimal 1.', 'error');
+      }
+      const count = Number.isFinite(rawCount) && rawCount > 0 ? rawCount : (state.rackList.length || 4);
+      const finalRacks = Array.from({ length: count }, (_, i) => `Rak ${i + 1}`);
+      const bName = document.getElementById('hs-batch-name').value.trim();
+      const bDate = document.getElementById('hs-batch-date').value;
+      const bBaglog = Math.max(0, parseInt(document.getElementById('hs-batch-baglog').value, 10) || 0);
+
+      if (!bName || !bDate) {
+        return showToast('Nama periode dan tanggal tanam wajib diisi.', 'error');
+      }
+
+      const bRes = await apiPost('save_batch', {
+        username: state.user.username,
+        id_siklus: !isNewBatch && state.activeBatch ? state.activeBatch.id_siklus : 0,
+        is_new: isNewBatch ? 1 : 0,
+        nama_batch: bName,
+        tanggal_tanam: bDate,
+        jumlah_baglog: bBaglog,
+        mode_catat: state.tempHsMode,
+        rack_list: finalRacks,
+      });
+      if (!bRes.ok) return showToast((bRes.data && bRes.data.message) || 'Gagal menyimpan periode tanam.', 'error');
+
+      state.hsCreatingNew = false;
       closeModals();
+      await syncAll();
+      showToast(isNewBatch ? 'Periode tanam baru dimulai!' : 'Pengaturan panen & periode tanam tersimpan!', 'success');
+    };
+    document.getElementById('btn-save-harvest-settings').addEventListener('click', () => {
+      saveHarvestSettingsAndBatch(state.hsCreatingNew);
+    });
+    document.getElementById('btn-start-new-batch').addEventListener('click', () => {
+      if (state.hsCreatingNew) {
+        state.hsCreatingNew = false;
+        renderHarvestSettingsModal();
+        return;
+      }
+      if (!window.confirm('Buat periode tanam baru? Periode aktif sekarang akan disimpan sebagai selesai.')) return;
+      state.hsCreatingNew = true;
+      renderHarvestSettingsModal();
+    });
+
+    // Interval Kirim ESP32 Modal (Presets + Custom Menit)
+    document.querySelectorAll('[data-interval-sec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.tempIntervalSec = parseInt(btn.getAttribute('data-interval-sec'), 10) || 60;
+        document.getElementById('interval-custom-input').value = '';
+        document.querySelectorAll('[data-interval-sec]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+    document.getElementById('interval-custom-input').addEventListener('input', (e) => {
+      if (e.target.value.trim() !== '') {
+        document.querySelectorAll('[data-interval-sec]').forEach((b) => b.classList.remove('active'));
+      }
+    });
+    document.getElementById('btn-save-interval').addEventListener('click', async () => {
+      const customRaw = document.getElementById('interval-custom-input').value.trim();
+      let val = state.tempIntervalSec || 60;
+      if (customRaw !== '') {
+        const menit = parseFloat(customRaw);
+        if (!Number.isFinite(menit) || menit < 1 || menit > 60) {
+          return showToast('Masukkan waktu antara 1 hingga 60 menit.', 'error');
+        }
+        val = Math.round(menit * 60);
+      }
+      state.intervalDb = val;
+      state.lastControlAt = Date.now();
+      closeModals();
+      renderAll();
+      const res = await apiPost('update_config', { interval_kirim_dtk: val });
+      showToast(
+        res.ok
+          ? `Interval kirim ESP32 disimpan: ${formatIntervalShort(val).label}.`
+          : (res.data && res.data.message) || 'Gagal menyimpan interval ke server.',
+        res.ok ? 'success' : 'error'
+      );
+    });
+
+    // Token Save (1 token per akun, tersimpan di MySQL)
+    document.getElementById('btn-save-token').addEventListener('click', async () => {
+      const t = document.getElementById('token-input').value.trim();
+      state.blynkToken = t;
+      state.user.blynk_token = t;
+      state.iotOnline = null;
+      state.temp = 0;
+      state.hum = 0;
+      state.pumpOn = false;
+      state.dbHistory = [];
+      persistUser();
+      closeModals();
+      renderAll();
+      const res = await apiPost('update_account', {
+        username: state.user.username,
+        nama_lengkap: state.user.nama,
+        alert_suhu_kritis: state.user.alertSuhu ? 1 : 0,
+        alert_udara_kering: state.user.alertKering ? 1 : 0,
+        bahasa: state.user.bahasa,
+        blynk_token: t,
+      });
       syncAll();
-      showToast('Token kontrol Blynk berhasil disimpan!', 'success');
+      showToast(
+        res.ok
+          ? t ? 'Token Blynk tersimpan untuk akun ini!' : 'Token Blynk dikosongkan.'
+          : 'Token tersimpan lokal (server offline).',
+        res.ok ? 'success' : 'info'
+      );
     });
 
     // PDF Report Modal Options

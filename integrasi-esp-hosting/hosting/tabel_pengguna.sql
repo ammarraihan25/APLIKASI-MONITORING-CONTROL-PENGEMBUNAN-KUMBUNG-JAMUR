@@ -14,11 +14,14 @@ CREATE TABLE IF NOT EXISTS tbl_pengguna (
     alert_suhu_kritis TINYINT(1) NOT NULL DEFAULT 1,
     alert_udara_kering TINYINT(1) NOT NULL DEFAULT 1,
     bahasa VARCHAR(30) NOT NULL DEFAULT 'Indonesia',
+    foto_profil MEDIUMTEXT NULL,
+    blynk_token VARCHAR(120) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Jika tabel sudah terlanjur dibuat sebelumnya, jalankan juga perintah berikut (opsional):
+-- Jika tabel sudah terlanjur dibuat sebelumnya, jalankan juga perintah berikut (opsional — api.php juga auto-migrate):
 -- ALTER TABLE tbl_pengguna ADD COLUMN foto_profil MEDIUMTEXT NULL AFTER bahasa;
+-- ALTER TABLE tbl_pengguna ADD COLUMN blynk_token VARCHAR(120) NULL AFTER foto_profil;
 
 -- Akun default yang langsung aktif (username: petani_jamur_klp6 | password: jamurklp6)
 INSERT IGNORE INTO tbl_pengguna

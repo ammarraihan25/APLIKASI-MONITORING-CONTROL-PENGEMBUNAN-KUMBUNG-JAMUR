@@ -30,9 +30,10 @@ export default function KumbungScreen({
   onNavigateData,
   onNavigatePanen,
 }) {
-  const isHot = temp >= suhuOn;
-  const isDry = hum < 70.0;
-  const tempPercent = Math.max(8, Math.min(100, ((temp - 20) / 12) * 100));
+  const hasReading = temp > 0;
+  const isHot = hasReading && temp >= suhuOn;
+  const isDry = hasReading && hum < 70.0;
+  const tempPercent = hasReading ? Math.max(8, Math.min(100, ((temp - 20) / 12) * 100)) : 0;
   const humPercent = Math.max(8, Math.min(100, hum));
 
   // Smooth 270° Circular Thermostat Arc Gauge (terintegrasi live dengan Suhu 20-32°C)
@@ -56,19 +57,11 @@ export default function KumbungScreen({
   const pointerAngle = (startDeg + tempRatio * sweepDeg) * (Math.PI / 180);
   const pointerX = cx + rArc * Math.cos(pointerAngle);
   const pointerY = cy + rArc * Math.sin(pointerAngle);
-  const arcColor = isHot ? '#DC2626' : temp >= suhuOff ? '#16A34A' : '#0284C7';
+  const arcColor = !hasReading ? '#94A3B8' : isHot ? '#DC2626' : temp >= suhuOff ? '#16A34A' : '#0284C7';
 
-  // Siapkan titik grafik dari riwayat terbaru (kronologis kiri -> kanan)
-  const rawSeries =
-    dbHistory.length >= 2
-      ? dbHistory.slice(0, 6).reverse()
-      : [
-        { jam_wib: '18:00', suhu_celsius: 26.5, kelembaban_rh: 82.0 },
-        { jam_wib: '18:30', suhu_celsius: 27.1, kelembaban_rh: 78.4 },
-        { jam_wib: '19:00', suhu_celsius: 27.8, kelembaban_rh: 71.2 },
-        { jam_wib: '19:30', suhu_celsius: 28.1, kelembaban_rh: 68.4 },
-        { jam_wib: '20:00', suhu_celsius: temp, kelembaban_rh: hum },
-      ];
+  // Siapkan titik grafik dari riwayat terbaru (kronologis kiri -> kanan, tanpa data dummy)
+  const hasSensorChart = dbHistory.length >= 2;
+  const rawSeries = hasSensorChart ? dbHistory.slice(0, 6).reverse() : [];
 
   const chartW = 320;
   const chartH = 112;
@@ -96,17 +89,9 @@ export default function KumbungScreen({
   const toAreaStr = (pts) =>
     `${padX},${chartH - padY} ${toLineStr(pts)} ${(padX + (pts.length - 1) * stepX).toFixed(1)},${chartH - padY}`;
 
-  // Siapkan data grafik batang panen (kronologis kiri -> kanan)
-  const fallbackHarvest = [
-    { tanggal: '01 Des', berat_kg: 9.6 },
-    { tanggal: '02 Des', berat_kg: 11.2 },
-    { tanggal: '03 Des', berat_kg: 10.4 },
-  ];
-  const harvestBars =
-    harvestLogs.length >= 4
-      ? harvestLogs.slice(0, 5).reverse()
-      : [...fallbackHarvest.slice(0, Math.max(0, 5 - harvestLogs.length)), ...harvestLogs.slice().reverse()];
-  const maxPanenKg = Math.max(10, ...harvestBars.map((b) => parseFloat(b.berat_kg) || 0));
+  // Siapkan data grafik batang panen (kronologis kiri -> kanan, tanpa data dummy)
+  const harvestBars = harvestLogs.slice(0, 5).reverse();
+  const maxPanenKg = Math.max(1, ...harvestBars.map((b) => parseFloat(b.berat_kg) || 0));
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -233,23 +218,23 @@ export default function KumbungScreen({
               <View
                 style={[
                   styles.dialStatusPill,
-                  { backgroundColor: isHot ? '#DC2626' : '#16A34A' },
+                  { backgroundColor: !hasReading ? '#64748B' : isHot ? '#DC2626' : '#16A34A' },
                 ]}
               >
-                <Text style={styles.dialStatusTag}>{isHot ? 'PANAS' : 'SEJUK'}</Text>
+                <Text style={styles.dialStatusTag}>{!hasReading ? 'BELUM DISET' : isHot ? 'PANAS' : 'SEJUK'}</Text>
               </View>
-              <Text style={[styles.dialTemp, { color: isHot ? '#DC2626' : '#0F172A' }]}>
-                {temp.toFixed(1)}°C
+              <Text style={[styles.dialTemp, { color: !hasReading ? '#64748B' : isHot ? '#DC2626' : '#0F172A' }]}>
+                {hasReading ? `${temp.toFixed(1)}°C` : '--°C'}
               </Text>
               <View
                 style={[
                   styles.dialRhChip,
-                  { backgroundColor: isDry ? '#D97706' : '#0284C7' },
+                  { backgroundColor: !hasReading ? '#64748B' : isDry ? '#D97706' : '#0284C7' },
                 ]}
               >
                 <Ionicons name="water" size={11} color="#FFFFFF" />
                 <Text style={[styles.dialDelta, { color: '#FFFFFF' }]}>
-                  RH {hum.toFixed(1)}%
+                  {hasReading ? `RH ${hum.toFixed(1)}%` : 'RH --%'}
                 </Text>
               </View>
             </View>
@@ -286,8 +271,8 @@ export default function KumbungScreen({
               </View>
               <Text style={styles.heroStatLabel}>Suhu Udara</Text>
               <View style={styles.heroStatValueRow}>
-                <Text style={[styles.heroStatValue, { color: isHot ? '#DC2626' : '#0F172A' }]}>
-                  {temp.toFixed(1)}
+                <Text style={[styles.heroStatValue, { color: !hasReading ? '#64748B' : isHot ? '#DC2626' : '#0F172A' }]}>
+                  {hasReading ? temp.toFixed(1) : '--'}
                 </Text>
                 <Text style={styles.heroStatUnit}>°C</Text>
               </View>
@@ -328,8 +313,8 @@ export default function KumbungScreen({
               </View>
               <Text style={styles.heroStatLabel}>Kelembaban (RH)</Text>
               <View style={styles.heroStatValueRow}>
-                <Text style={[styles.heroStatValue, { color: isDry ? '#B45309' : '#0F172A' }]}>
-                  {hum.toFixed(1)}
+                <Text style={[styles.heroStatValue, { color: !hasReading ? '#64748B' : isDry ? '#B45309' : '#0F172A' }]}>
+                  {hasReading ? hum.toFixed(1) : '--'}
                 </Text>
                 <Text style={styles.heroStatUnit}>%</Text>
               </View>
@@ -347,37 +332,6 @@ export default function KumbungScreen({
               <Text style={styles.heroStatHint}>Target optimal 80–90%</Text>
             </View>
           </View>
-
-          {/* Insight Strip Ringkas (Hanya muncul saat Peringatan Iklim Kritis AKTIF di Akun) */}
-          {alertEnabled && (
-            <View
-              style={[
-                styles.heroInsight,
-                {
-                  backgroundColor: isHot ? '#FEE2E2' : isDry ? '#FEF3C7' : '#DCFCE7',
-                  borderColor: isHot ? '#FCA5A5' : isDry ? '#FCD34D' : '#86EFAC',
-                },
-              ]}
-            >
-              <Ionicons
-                name={isHot ? 'flame' : isDry ? 'alert-circle' : 'checkmark-circle'}
-                size={16}
-                color={isHot ? '#B91C1C' : isDry ? '#B45309' : '#15803D'}
-              />
-              <Text
-                style={[
-                  styles.heroInsightText,
-                  { color: isHot ? '#7F1D1D' : isDry ? '#78350F' : '#14532D' },
-                ]}
-              >
-                {isHot
-                  ? `Suhu melewati batas (${suhuOn.toFixed(1)}°C), pengembunan dibutuhkan.`
-                  : isDry
-                    ? 'Kelembaban di bawah 70%, udara kumbung agak kering.'
-                    : 'Iklim kumbung optimal untuk pertumbuhan miselium jamur.'}
-              </Text>
-            </View>
-          )}
         </View>
 
         {/* Kartu Terpadu Status & Kontrol Pompa Misting */}
@@ -387,7 +341,7 @@ export default function KumbungScreen({
               <View
                 style={[
                   styles.pumpIconCircle,
-                  { backgroundColor: pumpOn ? '#0284C7' : '#16A34A' },
+                  { backgroundColor: '#16A34A' },
                 ]}
               >
                 <Ionicons
@@ -408,7 +362,7 @@ export default function KumbungScreen({
             <View
               style={[
                 styles.pumpSolidBadge,
-                { backgroundColor: pumpOn ? '#0284C7' : '#16A34A' },
+                { backgroundColor: pumpOn ? '#16A34A' : '#1E293B' },
               ]}
             >
               <View style={[styles.pumpStatusDot, { backgroundColor: '#FFFFFF' }]} />
@@ -454,7 +408,7 @@ export default function KumbungScreen({
                   <Text style={[styles.segFullText, !pumpOn && { color: '#FFFFFF' }]}>OFF</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.segFullBtn, pumpOn && styles.segFullBtnBlue]}
+                  style={[styles.segFullBtn, pumpOn && styles.segFullBtnActive]}
                   onPress={() => onTogglePump && onTogglePump(1)}
                 >
                   <Text style={[styles.segFullText, pumpOn && { color: '#FFFFFF' }]}>ON</Text>
@@ -485,66 +439,78 @@ export default function KumbungScreen({
           </View>
 
           <View style={styles.chartBox}>
-            <Svg width="100%" height={chartH} viewBox={`0 0 ${chartW} ${chartH}`}>
-              <Defs>
-                <LinearGradient id="gradTemp" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor="#F97316" stopOpacity="0.22" />
-                  <Stop offset="100%" stopColor="#F97316" stopOpacity="0.0" />
-                </LinearGradient>
-                <LinearGradient id="gradHum" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor="#0284C7" stopOpacity="0.18" />
-                  <Stop offset="100%" stopColor="#0284C7" stopOpacity="0.0" />
-                </LinearGradient>
-              </Defs>
-
-              {[0.2, 0.5, 0.8].map((frac, idx) => (
-                <Line
-                  key={idx}
-                  x1={padX}
-                  y1={padY + plotH * frac}
-                  x2={chartW - padX}
-                  y2={padY + plotH * frac}
-                  stroke="#E2E8F0"
-                  strokeWidth="1"
-                  strokeDasharray="4 4"
-                />
-              ))}
-
-              <Polygon points={toAreaStr(humPoints)} fill="url(#gradHum)" />
-              <Polygon points={toAreaStr(tempPoints)} fill="url(#gradTemp)" />
-
-              <Polyline
-                points={toLineStr(humPoints)}
-                fill="none"
-                stroke="#0284C7"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <Polyline
-                points={toLineStr(tempPoints)}
-                fill="none"
-                stroke="#F97316"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-
-              {humPoints.map((p, i) => (
-                <Circle key={`h-${i}`} cx={p.x} cy={p.y} r="3.2" fill="#0284C7" stroke="#FFFFFF" strokeWidth="1.2" />
-              ))}
-              {tempPoints.map((p, i) => (
-                <Circle key={`t-${i}`} cx={p.x} cy={p.y} r="3.2" fill="#F97316" stroke="#FFFFFF" strokeWidth="1.2" />
-              ))}
-            </Svg>
-
-            <View style={styles.chartXAxis}>
-              {rawSeries.map((pt, idx) => (
-                <Text key={idx} style={styles.chartXLabel}>
-                  {(pt.jam_wib || '--:--').slice(0, 5)}
+            {!hasSensorChart ? (
+              <View style={{ height: chartH, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#64748B', textAlign: 'center' }}>
+                  {hasReading
+                    ? 'Menunggu minimal 2 data sensor dari ESP32.'
+                    : 'Hubungkan Token Blynk di menu Akun.'}
                 </Text>
-              ))}
-            </View>
+              </View>
+            ) : (
+              <>
+                <Svg width="100%" height={chartH} viewBox={`0 0 ${chartW} ${chartH}`}>
+                  <Defs>
+                    <LinearGradient id="gradTemp" x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0%" stopColor="#F97316" stopOpacity="0.22" />
+                      <Stop offset="100%" stopColor="#F97316" stopOpacity="0.0" />
+                    </LinearGradient>
+                    <LinearGradient id="gradHum" x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0%" stopColor="#0284C7" stopOpacity="0.18" />
+                      <Stop offset="100%" stopColor="#0284C7" stopOpacity="0.0" />
+                    </LinearGradient>
+                  </Defs>
+
+                  {[0.2, 0.5, 0.8].map((frac, idx) => (
+                    <Line
+                      key={idx}
+                      x1={padX}
+                      y1={padY + plotH * frac}
+                      x2={chartW - padX}
+                      y2={padY + plotH * frac}
+                      stroke="#E2E8F0"
+                      strokeWidth="1"
+                      strokeDasharray="4 4"
+                    />
+                  ))}
+
+                  <Polygon points={toAreaStr(humPoints)} fill="url(#gradHum)" />
+                  <Polygon points={toAreaStr(tempPoints)} fill="url(#gradTemp)" />
+
+                  <Polyline
+                    points={toLineStr(humPoints)}
+                    fill="none"
+                    stroke="#0284C7"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <Polyline
+                    points={toLineStr(tempPoints)}
+                    fill="none"
+                    stroke="#F97316"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+
+                  {humPoints.map((p, i) => (
+                    <Circle key={`h-${i}`} cx={p.x} cy={p.y} r="3.2" fill="#0284C7" stroke="#FFFFFF" strokeWidth="1.2" />
+                  ))}
+                  {tempPoints.map((p, i) => (
+                    <Circle key={`t-${i}`} cx={p.x} cy={p.y} r="3.2" fill="#F97316" stroke="#FFFFFF" strokeWidth="1.2" />
+                  ))}
+                </Svg>
+
+                <View style={styles.chartXAxis}>
+                  {rawSeries.map((pt, idx) => (
+                    <Text key={idx} style={styles.chartXLabel}>
+                      {(pt.jam_wib || '--:--').slice(0, 5)}
+                    </Text>
+                  ))}
+                </View>
+              </>
+            )}
           </View>
         </View>
 
@@ -561,32 +527,40 @@ export default function KumbungScreen({
           </View>
 
           <View style={styles.barChartBox}>
-            {harvestBars.map((item, idx) => {
-              const kg = parseFloat(item.berat_kg) || 0;
-              const barH = Math.max(16, Math.round((kg / maxPanenKg) * 84));
-              const isLatest = idx === harvestBars.length - 1;
-              return (
-                <View key={idx} style={styles.barCol}>
-                  <Text style={[styles.barValText, isLatest && { color: '#16A34A' }]}>
-                    {kg.toFixed(1)}
-                  </Text>
-                  <View style={styles.barTrack}>
-                    <View
-                      style={[
-                        styles.barFill,
-                        {
-                          height: barH,
-                          backgroundColor: isLatest ? '#16A34A' : '#4ADE80',
-                        },
-                      ]}
-                    />
+            {harvestBars.length === 0 ? (
+              <View style={{ flex: 1, height: 112, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#64748B', textAlign: 'center' }}>
+                  Belum ada data panen pada akun ini.
+                </Text>
+              </View>
+            ) : (
+              harvestBars.map((item, idx) => {
+                const kg = parseFloat(item.berat_kg) || 0;
+                const barH = Math.max(16, Math.round((kg / maxPanenKg) * 84));
+                const isLatest = idx === harvestBars.length - 1;
+                return (
+                  <View key={idx} style={styles.barCol}>
+                    <Text style={[styles.barValText, isLatest && { color: '#16A34A' }]}>
+                      {kg.toFixed(1)}
+                    </Text>
+                    <View style={styles.barTrack}>
+                      <View
+                        style={[
+                          styles.barFill,
+                          {
+                            height: barH,
+                            backgroundColor: isLatest ? '#16A34A' : '#4ADE80',
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={[styles.barDateText, isLatest && { color: '#16A34A', fontWeight: '800' }]}>
+                      {(item.tanggal || '').slice(0, 6)}
+                    </Text>
                   </View>
-                  <Text style={[styles.barDateText, isLatest && { color: '#16A34A', fontWeight: '800' }]}>
-                    {(item.tanggal || '').slice(0, 6)}
-                  </Text>
-                </View>
-              );
-            })}
+                );
+              })
+            )}
           </View>
         </View>
       </View>

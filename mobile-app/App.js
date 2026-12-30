@@ -22,6 +22,8 @@ import {
   syncThresholdsBlynk,
   updateAccountHosting,
   saveHarvestHosting,
+  updateHarvestHosting,
+  deleteHarvestHosting,
 } from './src/services/api';
 
 export default function App() {
@@ -36,24 +38,18 @@ export default function App() {
   const [iotOnline, setIotOnline] = useState(null);
 
   // State Data Sensor & Kontrol Kumbung
-  const [temp, setTemp] = useState(26.4);
-  const [hum, setHum] = useState(84.2);
+  const [temp, setTemp] = useState(0);
+  const [hum, setHum] = useState(0);
   const [suhuOn, setSuhuOn] = useState(28.0);
   const [suhuOff, setSuhuOff] = useState(26.0);
   const [maksDurasi, setMaksDurasi] = useState(60);
   const [durasiPilihan, setDurasiPilihan] = useState('Auto');
   const [modeKerja, setModeKerja] = useState('Auto');
   const [pumpOn, setPumpOn] = useState(false);
-  const [intervalDb, setIntervalDb] = useState(30);
+  const [intervalDb, setIntervalDb] = useState(60);
   const lastControlAtRef = useRef(0);
 
-  const [dbHistory, setDbHistory] = useState([
-    { jam_wib: '19:28:00', suhu_celsius: 28.5, kelembaban_rh: 65.0, status_pompa: 'MENYEMPROT' },
-    { jam_wib: '19:27:30', suhu_celsius: 27.8, kelembaban_rh: 71.2, status_pompa: 'STANDBY (OFF)' },
-    { jam_wib: '19:27:00', suhu_celsius: 26.2, kelembaban_rh: 78.4, status_pompa: 'STANDBY (OFF)' },
-    { jam_wib: '19:26:30', suhu_celsius: 26.5, kelembaban_rh: 79.1, status_pompa: 'STANDBY (OFF)' },
-    { jam_wib: '19:26:00', suhu_celsius: 28.1, kelembaban_rh: 68.4, status_pompa: 'MENYEMPROT' },
-  ]);
+  const [dbHistory, setDbHistory] = useState([]);
 
   const [user, setUser] = useState({
     username: 'petani_jamur_klp6',
@@ -72,7 +68,7 @@ export default function App() {
   const [lastSyncTime, setLastSyncTime] = useState(getTimeHHMM());
 
   const syncFromHostingDb = useCallback(async () => {
-    const res = await fetchStatusFromHosting();
+    const res = await fetchStatusFromHosting(user.username);
     setLastSyncTime(getTimeHHMM());
 
     if (!res.ok) {
@@ -82,17 +78,32 @@ export default function App() {
 
     setDbConnected(true);
 
-    if (res.telemetry) {
-      const t = parseFloat(res.telemetry.suhu_celsius);
-      const h = parseFloat(res.telemetry.kelembaban_rh);
-      if (!isNaN(t)) setTemp(t);
-      if (!isNaN(h)) setHum(h);
-      if (Date.now() - lastControlAtRef.current > 35000) {
-        setPumpOn((res.telemetry.status_pompa || '').includes('MENYEMPROT'));
+    const hasValidTok = Boolean(blynkToken && blynkToken.trim().length >= 10);
+    const serverLinked = res.device_linked !== false && hasValidTok;
+    if (!serverLinked) {
+      setTemp(0);
+      setHum(0);
+      setPumpOn(false);
+      setDbHistory([]);
+    } else {
+      if (res.telemetry) {
+        const t = parseFloat(res.telemetry.suhu_celsius);
+        const h = parseFloat(res.telemetry.kelembaban_rh);
+        if (!isNaN(t)) setTemp(t);
+        if (!isNaN(h)) setHum(h);
+        if (Date.now() - lastControlAtRef.current > 35000) {
+          setPumpOn((res.telemetry.status_pompa || '').includes('MENYEMPROT'));
+        }
+      } else {
+        setTemp(0);
+        setHum(0);
+      }
+      if (Array.isArray(res.history)) {
+        setDbHistory(res.history);
       }
     }
 
-    // Sinkronkan Mode Kerja (V3), Pompa (V4), & status Online/Offline ESP32 dari Blynk Cloud
+    // Sinkronkan Mode Kerja (V3), Pompa (V4), Batas Suhu (V5-V6), Durasi (V7), & status Online/Offline ESP32 dari Blynk Cloud
     const blynkState = await fetchBlynkState(blynkToken);
     if (blynkState && blynkState.ok) {
       if (blynkState.deviceOnline !== null && blynkState.deviceOnline !== undefined) {
@@ -105,26 +116,31 @@ export default function App() {
         if (typeof blynkState.pumpOn === 'boolean') {
           setPumpOn(blynkState.pumpOn);
         }
+        if (typeof blynkState.suhuOn === 'number') setSuhuOn(blynkState.suhuOn);
+        if (typeof blynkState.suhuOff === 'number') setSuhuOff(blynkState.suhuOff);
+        if (typeof blynkState.maksDurasi === 'number') setMaksDurasi(blynkState.maksDurasi);
       }
+    }
+
+    if (res.interval_kirim_dtk && res.interval_kirim_dtk >= 10 && Date.now() - lastControlAtRef.current > 5000) {
+      setIntervalDb(res.interval_kirim_dtk);
     }
 
     if (res.device) {
       setSuhuOn(parseFloat(res.device.suhu_nyala_min || 28.0));
       setSuhuOff(parseFloat(res.device.suhu_mati_max || 26.0));
       setMaksDurasi(parseInt(res.device.maks_durasi_dtk || 60, 10));
-      setIntervalDb(parseInt(res.device.interval_kirim_dtk || 30, 10));
+      if (!res.interval_kirim_dtk) {
+        setIntervalDb(parseInt(res.device.interval_kirim_dtk || 60, 10));
+      }
       setModeKerja(res.device.mode_kerja || 'Auto');
       setDurasiPilihan(res.device.durasi_pilihan || 'Auto');
-    }
-
-    if (Array.isArray(res.history)) {
-      setDbHistory(res.history);
     }
 
     if (Array.isArray(res.harvests)) {
       setHarvestLogs(res.harvests);
     }
-  }, [blynkToken]);
+  }, [blynkToken, user.username]);
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -150,10 +166,7 @@ export default function App() {
     lastControlAtRef.current = Date.now();
     const isTurnOn = val === 1;
     setPumpOn(isTurnOn);
-    if (isTurnOn) {
-      setModeKerja('Manual');
-      await setModeBlynk(blynkToken, true);
-    }
+    setModeKerja('Manual');
     const res = await controlPumpBlynk(blynkToken, val);
     if (!res || !res.ok) {
       Alert.alert(
@@ -164,6 +177,7 @@ export default function App() {
   };
 
   const handleStepSuhu = async (target, delta) => {
+    lastControlAtRef.current = Date.now();
     let nextOn = suhuOn;
     let nextOff = suhuOff;
 
@@ -181,11 +195,11 @@ export default function App() {
         Alert.alert('Perhatian', 'Batas Suhu OFF harus lebih rendah dari Suhu ON.');
         return;
       }
-      nextOff = Math.max(20.0, candidate);
+      nextOff = Math.max(18.0, candidate);
       setSuhuOff(nextOff);
     }
 
-    await Promise.all([
+    const [, blynkRes] = await Promise.all([
       updateConfigHosting({
         suhu_nyala_min: nextOn,
         suhu_mati_max: nextOff,
@@ -199,15 +213,19 @@ export default function App() {
         maksDurasi,
       }),
     ]);
+    if (!blynkRes || !blynkRes.ok) {
+      Alert.alert('Gagal Sinkron', 'Batas suhu gagal dikirim ke Blynk Cloud / ESP32.');
+    }
   };
 
   const handleChangeDurasi = async (dur) => {
+    lastControlAtRef.current = Date.now();
     const parsed = parseInt(String(dur), 10);
     const nextMaks = Number.isFinite(parsed) && parsed > 0 ? Math.max(5, Math.min(3600, parsed)) : 60;
     const label = `${nextMaks} dtk`;
     setDurasiPilihan(label);
     setMaksDurasi(nextMaks);
-    await Promise.all([
+    const [, blynkRes] = await Promise.all([
       updateConfigHosting({
         suhu_nyala_min: suhuOn,
         suhu_mati_max: suhuOff,
@@ -221,6 +239,9 @@ export default function App() {
         maksDurasi: nextMaks,
       }),
     ]);
+    if (!blynkRes || !blynkRes.ok) {
+      Alert.alert('Gagal Sinkron', 'Durasi maksimal gagal dikirim ke Blynk Cloud / ESP32.');
+    }
   };
 
   const handleChangeMode = async (mode) => {
@@ -228,10 +249,6 @@ export default function App() {
     const isManual = mode === 'Manual';
     setModeKerja(mode);
     const resMode = await setModeBlynk(blynkToken, isManual);
-    if (!isManual) {
-      setPumpOn(false);
-      await controlPumpBlynk(blynkToken, 0);
-    }
     if (!resMode || !resMode.ok) {
       Alert.alert(
         'Koneksi Blynk Gagal',
@@ -255,11 +272,20 @@ export default function App() {
           <LoginScreen
             onLoginSuccess={(u) => {
               if (u) {
+                const tok = (u.blynk_token || '').trim();
+                setBlynkToken(tok);
+                setIotOnline(null);
+                setTemp(0);
+                setHum(0);
+                setPumpOn(false);
+                setDbHistory([]);
+                setHarvestLogs([]);
                 setUser((prev) => ({
                   ...prev,
                   username: u.username || prev.username,
                   nama: u.nama_lengkap || prev.nama,
                   foto: u.foto_profil || null,
+                  blynk_token: tok,
                   alertSuhu:
                     u.alert_suhu_kritis !== undefined
                       ? Boolean(Number(u.alert_suhu_kritis))
@@ -320,20 +346,49 @@ export default function App() {
             harvestLogs={harvestLogs}
             dbHistory={dbHistory}
             onSaveHarvest={async (entry) => {
-              setHarvestLogs((prev) => [entry, ...prev]);
-              const ok = await saveHarvestHosting({
+              const res = await saveHarvestHosting({
                 username: user.username,
                 ...entry,
               });
-              if (ok) {
+              if (res.ok) {
+                await syncFromHostingDb();
+                Alert.alert('Panen Tercatat', `Panen ${entry.berat_kg} kg tersimpan ke database hosting!`);
+              } else if (res.status === 409 || (res.data && res.data.duplicate)) {
+                Alert.alert(
+                  'Sudah Dicatat Hari Ini',
+                  (res.data && res.data.message) || 'Input panen hari ini sudah ada. Gunakan tombol Edit.'
+                );
                 syncFromHostingDb();
+              } else if (res.offline) {
+                setHarvestLogs((prev) => [entry, ...prev]);
+                Alert.alert('Tersimpan Lokal', `Panen ${entry.berat_kg} kg tersimpan lokal (server offline).`);
+              } else {
+                Alert.alert('Gagal Menyimpan', (res.data && res.data.message) || 'Gagal menyimpan data panen.');
               }
-              Alert.alert(
-                'Panen Tercatat',
-                ok
-                  ? `Panen ${entry.berat_kg} kg tersimpan ke database hosting!`
-                  : `Panen ${entry.berat_kg} kg tersimpan lokal & siap sinkronisasi.`
-              );
+            }}
+            onUpdateHarvest={async (entry) => {
+              const res = await updateHarvestHosting({ ...entry, username: user.username });
+              if (res.ok) {
+                setHarvestLogs((prev) =>
+                  prev.map((x) =>
+                    Number(x.id_panen) === Number(entry.id_panen)
+                      ? { ...x, berat_kg: entry.berat_kg, catatan: entry.catatan }
+                      : x
+                  )
+                );
+                Alert.alert('Berhasil', 'Data panen berhasil diperbarui.');
+              } else {
+                Alert.alert('Gagal', (res.data && res.data.message) || 'Gagal memperbarui data panen.');
+              }
+            }}
+            onDeleteHarvest={async (idPanen) => {
+              const res = await deleteHarvestHosting(idPanen, user.username);
+              if (res.ok) {
+                setHarvestLogs((prev) => prev.filter((x) => Number(x.id_panen) !== Number(idPanen)));
+                Alert.alert('Dihapus', 'Data panen berhasil dihapus.');
+              } else {
+                Alert.alert('Gagal', (res.data && res.data.message) || 'Gagal menghapus data panen.');
+              }
             }}
           />
         )}
@@ -352,9 +407,44 @@ export default function App() {
           <AkunScreen
             user={user}
             blynkToken={blynkToken}
-            onSaveToken={(newToken) => {
-              setBlynkToken(newToken);
-              Alert.alert('Token Disimpan', 'Token kontrol Blynk diperbarui.');
+            intervalDb={intervalDb}
+            onChangeIntervalDb={async (sec) => {
+              lastControlAtRef.current = Date.now();
+              setIntervalDb(sec);
+              const ok = await updateConfigHosting({ interval_kirim_dtk: sec });
+              Alert.alert(
+                ok ? 'Interval Disimpan' : 'Info',
+                ok
+                  ? `Interval kirim ESP32 diatur ke ${sec >= 60 && sec % 60 === 0 ? `${sec / 60} menit` : `${sec} detik`}.`
+                  : 'Gagal menyimpan interval ke server hosting.'
+              );
+            }}
+            onSaveToken={async (newToken) => {
+              const cleanTok = (newToken || '').trim();
+              setBlynkToken(cleanTok);
+              setIotOnline(null);
+              setTemp(0);
+              setHum(0);
+              setPumpOn(false);
+              setDbHistory([]);
+              const updatedUser = { ...user, blynk_token: cleanTok };
+              setUser(updatedUser);
+              const ok = await updateAccountHosting({
+                username: user.username,
+                nama_lengkap: user.nama,
+                alert_suhu_kritis: user.alertSuhu ? 1 : 0,
+                alert_udara_kering: user.alertKering ? 1 : 0,
+                bahasa: user.bahasa,
+                blynk_token: cleanTok,
+              });
+              Alert.alert(
+                ok ? 'Token Disimpan' : 'Tersimpan Lokal',
+                cleanTok
+                  ? ok
+                    ? 'Token kontrol Blynk tersimpan khusus untuk akun ini.'
+                    : 'Token diterapkan lokal (gagal terhubung ke server).'
+                  : 'Token Blynk akun ini dikosongkan.'
+              );
             }}
             dbHistory={dbHistory}
             harvestLogs={harvestLogs}
@@ -426,6 +516,13 @@ export default function App() {
             }}
             onLogout={() => {
               setLoggedIn(false);
+              setBlynkToken('');
+              setIotOnline(null);
+              setTemp(0);
+              setHum(0);
+              setPumpOn(false);
+              setDbHistory([]);
+              setHarvestLogs([]);
               setActiveTab('kumbung');
             }}
           />

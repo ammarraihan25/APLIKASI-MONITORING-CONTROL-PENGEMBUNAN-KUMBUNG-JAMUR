@@ -44,6 +44,7 @@ char ssid[] = "Mbuh";       // SSID WiFi/Hotspot kumbung
 char pass[] = "11111111";   // Password WiFi kumbung
 
 const char* hostingUrl = "http://kumbungjamurklp6.trpl24ab.com/kirim_data.php";
+const char* intervalUrl = "http://kumbungjamurklp6.trpl24ab.com/api.php?action=get_interval";
 const char* hostingApiKey = "KUMBUNG_JAMUR_SECRET_KEY_123";
 
 // --- 3. PINOUT HARDWARE FISIK ESP32 ---
@@ -59,9 +60,11 @@ const char* hostingApiKey = "KUMBUNG_JAMUR_SECRET_KEY_123";
 float tempHotLimit  = 28.0;  // Suhu >= tempHotLimit -> Pompa ON
 float tempCoolLimit = 26.0;  // Suhu <= tempCoolLimit -> Pompa OFF
 
-// --- 5. TIMER FAIL-SAFE & JEDA COOLDOWN (DINAMIS VIA BLYNK V7) ---
-unsigned long maxMistDuration       = 60000;  // Maksimal semprot (default 60 detik)
+// --- 5. TIMER FAIL-SAFE, COOLDOWN & INTERVAL KIRIM DB DINAMIS ---
+unsigned long maxMistDuration       = 60000;  // Maksimal semprot (default 60 detik, via V7)
 const unsigned long MIST_COOLDOWN   = 30000;  // Jeda aman 30 detik (anti busuk baglog)
+unsigned long dbSendIntervalMs      = 60000;  // Interval kirim ke DB hosting (default 1 menit, sinkron dari Menu Akun)
+unsigned long lastDbSendTime        = 0;
 
 Preferences prefs;
 
@@ -142,15 +145,13 @@ void updateLCD() {
     lcd.print("%");
   }
 
-  // Baris 2 (16 karakter)
+  // Baris 2 (16 karakter) — gunakan "s" agar tidak mentok di 99 detik
   lcd.setCursor(0, 1);
   if (isMistingActive) {
-    unsigned long durasiDetik = (millis() - mistStartTime) / 1000;
-    if (durasiDetik > 99) durasiDetik = 99;
-    lcd.print("POMPA ON; ");
-    if (durasiDetik < 10) lcd.print("0");
-    lcd.print(durasiDetik);
-    lcd.print(" dtk");
+    unsigned long durasiDetik = (millis() - mistStartTime) / 1000UL;
+    String line = "POMPA ON: " + String(durasiDetik) + "s";
+    while (line.length() < 16) line += " ";
+    lcd.print(line.substring(0, 16));
   } else {
     unsigned long now = millis();
     if (lastMistStopTime > 0 && (now - lastMistStopTime < MIST_COOLDOWN)) {
@@ -307,7 +308,37 @@ BLYNK_CONNECTED() {
   Serial.println("[BLYNK] Sinkronisasi data V1-V7 selesai.");
 }
 
-// --- 10D. KIRIM DATA SUHU & KELEMBABAN KE DATABASE HOSTING (TIAP 30 DETIK) ---
+// --- 10D. AMBIL INTERVAL KIRIM DB DARI HOSTING (1/2/5 MENIT DARI MENU AKUN) ---
+void syncIntervalFromHosting() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  WiFiClient client;
+  HTTPClient http;
+  http.setTimeout(3000);
+  http.begin(client, intervalUrl);
+  int code = http.GET();
+  if (code == 200) {
+    String body = http.getString();
+    int idx = body.indexOf("\"interval_kirim_dtk\":");
+    if (idx >= 0) {
+      int start = idx + 21;
+      while (start < (int)body.length() && (body[start] == ' ' || body[start] == ':')) start++;
+      int val = body.substring(start).toInt();
+      if (val >= 10 && val <= 3600) {
+        unsigned long nextMs = (unsigned long)val * 1000UL;
+        if (nextMs != dbSendIntervalMs) {
+          dbSendIntervalMs = nextMs;
+          prefs.putULong("dbIntSec", (unsigned long)val);
+          Serial.print("[CONFIG] Interval kirim DB diperbarui -> ");
+          Serial.print(val); Serial.println(" detik");
+        }
+      }
+    }
+  }
+  http.end();
+}
+
+// --- 10E. KIRIM DATA SUHU & KELEMBABAN KE DATABASE HOSTING (INTERVAL DINAMIS) ---
 void sendDataToHosting() {
   if (WiFi.status() != WL_CONNECTED || currentTemp <= 0) return;
 
@@ -318,6 +349,7 @@ void sendDataToHosting() {
 
   String postData = "api_key=" + String(hostingApiKey) +
                     "&device_uid=KMB-06" +
+                    "&blynk_token=" + String(BLYNK_AUTH_TOKEN) +
                     "&suhu=" + String(currentTemp, 2) +
                     "&kelembaban=" + String(currentHumidity, 2) +
                     "&status_pompa=" + String(isMistingActive ? "MENYEMPROT (220V)" : "STANDBY (OFF)");
@@ -350,11 +382,14 @@ void setup() {
   pinMode(RELAY_PIN, OUTPUT);
   digitalWrite(RELAY_PIN, RELAY_OFF);
 
-  // Muat batas suhu & durasi tersimpan dari memori flash ESP32
+  // Muat batas suhu, durasi, & interval kirim DB tersimpan dari memori flash ESP32
   prefs.begin("kumbung", false);
   tempHotLimit = prefs.getFloat("suhuOn", 28.0);
   tempCoolLimit = prefs.getFloat("suhuOff", 26.0);
   maxMistDuration = prefs.getULong("maksDur", 60) * 1000UL;
+  unsigned long savedDbSec = prefs.getULong("dbIntSec", 60);
+  if (savedDbSec < 10 || savedDbSec > 3600) savedDbSec = 60;
+  dbSendIntervalMs = savedDbSec * 1000UL;
 
   Wire.begin(21, 22); // SDA = GPIO 21, SCL = GPIO 22
   lcd.init();
@@ -396,10 +431,11 @@ void setup() {
   }
 
   delay(1000);
+  syncIntervalFromHosting();
   readSensorAndControl();
   sendDataToHosting();
+  lastDbSendTime = millis();
   timer.setInterval(2500L, readSensorAndControl);
-  timer.setInterval(30000L, sendDataToHosting);
 }
 
 // --- 12. LOOP UTAMA ---
@@ -408,6 +444,12 @@ void loop() {
     Blynk.run(); // Wajib dipanggil terus agar otomatis reconnect jika koneksi Blynk terputus
   }
   timer.run();
+
+  if (millis() - lastDbSendTime >= dbSendIntervalMs) {
+    lastDbSendTime = millis();
+    syncIntervalFromHosting();
+    sendDataToHosting();
+  }
 
   if (isMistingActive && (millis() - lastLcdSecondUpdate >= 500)) {
     lastLcdSecondUpdate = millis();

@@ -11,9 +11,10 @@ import {
   Platform,
   StatusBar,
   Keyboard,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { filterByRangeTab, getRangeLabel } from '../utils/dateFilter';
+import { filterByRangeTab, getRangeLabel, parseItemDate } from '../utils/dateFilter';
 import { useAdaptiveBottomInset } from '../components/KeyboardModalWrapper';
 
 const FONT_FAMILY = Platform.select({
@@ -29,10 +30,16 @@ export default function PanenScreen({
   harvestLogs = [],
   dbHistory = [],
   onSaveHarvest,
+  onUpdateHarvest,
+  onDeleteHarvest,
 }) {
   const [beratInput, setBeratInput] = useState('');
   const [catatanInput, setCatatanInput] = useState('');
   const [rangeTab, setRangeTab] = useState('1h'); // '1h' | '1m' | '1b'
+  const [editModal, setEditModal] = useState(false);
+  const [editRow, setEditRow] = useState(null);
+  const [editBerat, setEditBerat] = useState('');
+  const [editCatatan, setEditCatatan] = useState('');
   const scrollRef = useRef(null);
   const catatanRef = useRef(null);
   const formCardYRef = useRef(0);
@@ -58,6 +65,17 @@ export default function PanenScreen({
       return;
     }
     const now = new Date();
+    const alreadyExists = harvestLogs.some((item) => {
+      const p = parseItemDate(item.waktu_input) || parseItemDate(item.tanggal);
+      return p && p.y === now.getFullYear() && p.m === now.getMonth() && p.d === now.getDate();
+    });
+    if (alreadyExists) {
+      Alert.alert(
+        'Sudah Dicatat Hari Ini',
+        'Input panen dibatasi 1 kali per hari. Gunakan tombol Edit pada Database Panen untuk mengubah data hari ini.'
+      );
+      return;
+    }
     const tgl = now.toLocaleDateString('id-ID', {
       day: '2-digit',
       month: 'short',
@@ -72,6 +90,52 @@ export default function PanenScreen({
     setBeratInput('');
     setCatatanInput('');
     Keyboard.dismiss();
+  };
+
+  const openEditRow = (row) => {
+    if (!row.id_panen) {
+      Alert.alert('Info', 'Data belum tersinkron dengan ID database.');
+      return;
+    }
+    setEditRow(row);
+    setEditBerat(String(parseFloat(row.berat_kg) || ''));
+    setEditCatatan(row.catatan === '-' ? '' : row.catatan || '');
+    setEditModal(true);
+  };
+
+  const handleSaveEdit = () => {
+    const berat = parseFloat(editBerat.replace(',', '.'));
+    if (!berat || berat <= 0) {
+      Alert.alert('Perhatian', 'Masukkan berat panen dalam kg yang valid.');
+      return;
+    }
+    if (onUpdateHarvest && editRow?.id_panen) {
+      onUpdateHarvest({
+        id_panen: editRow.id_panen,
+        berat_kg: berat,
+        catatan: editCatatan.trim() || '-',
+      });
+    }
+    setEditModal(false);
+  };
+
+  const confirmDeleteRow = (row) => {
+    if (!row.id_panen) {
+      Alert.alert('Info', 'Data belum tersinkron dengan ID database.');
+      return;
+    }
+    Alert.alert(
+      'Hapus Data Panen',
+      `Yakin ingin menghapus catatan panen tanggal ${row.tanggal}?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus',
+          style: 'destructive',
+          onPress: () => onDeleteHarvest && onDeleteHarvest(row.id_panen),
+        },
+      ]
+    );
   };
 
   const visibleLogs = filterByRangeTab(harvestLogs, ['waktu_input', 'tanggal'], rangeTab);
@@ -240,9 +304,10 @@ export default function PanenScreen({
           </View>
 
           <View style={styles.tableHead}>
-            <Text style={[styles.th, { flex: 1.1 }]}>TANGGAL</Text>
-            <Text style={[styles.th, { flex: 0.8 }]}>BERAT</Text>
-            <Text style={[styles.th, { flex: 1.6 }]}>CATATAN</Text>
+            <Text style={[styles.th, { flex: 1.15 }]}>TANGGAL</Text>
+            <Text style={[styles.th, { flex: 0.78 }]}>BERAT</Text>
+            <Text style={[styles.th, { flex: 1.25 }]}>CATATAN</Text>
+            <Text style={[styles.th, { width: 64, textAlign: 'right' }]}>AKSI</Text>
           </View>
 
           <ScrollView style={styles.tableScroll} nestedScrollEnabled showsVerticalScrollIndicator>
@@ -252,13 +317,29 @@ export default function PanenScreen({
                   key={`${rangeTab}-${row.id_panen || row.tanggal}-${idx}`}
                   style={[styles.tableRow, idx === visibleLogs.length - 1 && { borderBottomWidth: 0 }]}
                 >
-                  <Text style={[styles.cellDate, { flex: 1.1 }]}>{row.tanggal}</Text>
-                  <Text style={[styles.cellWeight, { flex: 0.8 }]}>
+                  <Text style={[styles.cellDate, { flex: 1.15 }]} numberOfLines={1}>{row.tanggal}</Text>
+                  <Text style={[styles.cellWeight, { flex: 0.78 }]} numberOfLines={1}>
                     {parseFloat(row.berat_kg).toFixed(1)} kg
                   </Text>
-                  <Text style={[styles.cellNote, { flex: 1.6 }]} numberOfLines={2}>
+                  <Text style={[styles.cellNote, { flex: 1.25 }]} numberOfLines={2}>
                     {row.catatan || '-'}
                   </Text>
+                  <View style={styles.actionBtnCol}>
+                    <TouchableOpacity
+                      style={styles.btnRowEdit}
+                      onPress={() => openEditRow(row)}
+                      activeOpacity={0.82}
+                    >
+                      <Ionicons name="pencil" size={13} color="#FFFFFF" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.btnRowDel}
+                      onPress={() => confirmDeleteRow(row)}
+                      activeOpacity={0.82}
+                    >
+                      <Ionicons name="trash" size={13} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ))
             ) : (
@@ -272,6 +353,47 @@ export default function PanenScreen({
         </View>
       </View>
       </ScrollView>
+
+      {/* Modal Edit Data Panen */}
+      <Modal
+        visible={editModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Edit Data Panen</Text>
+              <TouchableOpacity onPress={() => setEditModal(false)}>
+                <Ionicons name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.modalSub}>Tanggal: {editRow?.tanggal || '-'}</Text>
+            <Text style={styles.inputLabel}>BERAT (KG)</Text>
+            <TextInput
+              style={[styles.inputBox, { marginBottom: 10 }]}
+              value={editBerat}
+              onChangeText={setEditBerat}
+              keyboardType="decimal-pad"
+              placeholder="0.0"
+              placeholderTextColor="#94A3B8"
+            />
+            <Text style={styles.inputLabel}>CATATAN</Text>
+            <TextInput
+              style={[styles.inputBox, { marginBottom: 14 }]}
+              value={editCatatan}
+              onChangeText={setEditCatatan}
+              placeholder="Contoh: Panen pagi rak A"
+              placeholderTextColor="#94A3B8"
+            />
+            <TouchableOpacity style={styles.saveBtnFull} onPress={handleSaveEdit}>
+              <Ionicons name="checkmark-circle" size={17} color="#FFFFFF" />
+              <Text style={styles.saveBtnText}>Simpan Perubahan</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -501,4 +623,12 @@ const styles = StyleSheet.create({
   cellNote: { fontFamily: FONT_FAMILY, fontSize: 11.5, fontWeight: '600', color: '#475569', paddingRight: 6 },
   mutuPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
   mutuPillText: { fontFamily: FONT_FAMILY, fontSize: 9.5, fontWeight: '800', color: '#FFFFFF' },
+  actionBtnCol: { width: 64, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 },
+  btnRowEdit: { width: 28, height: 28, backgroundColor: '#15803D', borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  btnRowDel: { width: 28, height: 28, backgroundColor: '#DC2626', borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.48)', justifyContent: 'center', paddingHorizontal: 22 },
+  modalCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  modalTitle: { fontFamily: FONT_FAMILY, fontSize: 16, fontWeight: '800', color: '#0F172A' },
+  modalSub: { fontFamily: FONT_FAMILY, fontSize: 12, color: '#64748B', fontWeight: '600', marginBottom: 12 },
 });

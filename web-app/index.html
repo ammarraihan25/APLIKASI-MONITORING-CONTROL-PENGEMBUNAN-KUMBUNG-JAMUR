@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=34" />
 </head>
 
 <body class="splash-active">
@@ -307,12 +307,6 @@
                     <div class="hero-stat-hint">Target optimal 80–90%</div>
                   </div>
                 </div>
-
-                <!-- Insight Strip (Mengikuti Peringatan Iklim Kritis di Akun) -->
-                <div id="hero-insight" class="hero-insight insight-green">
-                  <span id="hero-insight-icon" data-icon="check-circle"></span>
-                  <span id="hero-insight-text">Iklim kumbung optimal untuk pertumbuhan miselium jamur.</span>
-                </div>
               </div>
 
               <!-- Unified Status & Kontrol Pompa Misting -->
@@ -328,7 +322,7 @@
                         <div id="pump-sub" class="pump-sub">Otomatis aktif ≥ 28.0°C</div>
                       </div>
                     </div>
-                    <div id="pump-status-badge" class="badge-solid badge-green">
+                    <div id="pump-status-badge" class="badge-solid badge-dark">
                       <span class="dot-white"></span>
                       <span id="pump-status-text">SIAGA</span>
                     </div>
@@ -448,88 +442,191 @@
           </div>
 
           <div class="body-padding panen-body">
-            <!-- Ringkasan Panen -->
-            <div class="card floating-card">
-              <div class="card-head-row mb-12">
-                <div class="title-with-icon">
-                  <div class="icon-box-solid bg-emerald">
-                    <span data-icon="basket"></span>
+            <!-- Sub-Tab: Catat vs Analisis (Progressive Disclosure) -->
+            <div class="panen-subtabs" role="tablist">
+              <button type="button" class="panen-subtab active" data-panen-subtab="catat">Catat Harian</button>
+              <button type="button" class="panen-subtab" data-panen-subtab="analisis">Analisis &amp; Siklus</button>
+            </div>
+
+            <!-- SUB-VIEW 1: CATAT HARIAN -->
+            <div id="panen-view-catat">
+              <!-- Ringkasan Panen -->
+              <div class="card floating-card">
+                <div class="card-head-row mb-12">
+                  <div class="title-with-icon">
+                    <div class="icon-box-solid bg-emerald">
+                      <span data-icon="basket"></span>
+                    </div>
+                    <div>
+                      <h2 class="card-title">Ringkasan Panen</h2>
+                      <div class="card-sub">Rekap hasil panen kumbung jamur</div>
+                    </div>
                   </div>
-                  <div>
-                    <h2 class="card-title">Ringkasan Panen</h2>
-                    <div class="card-sub">Rekap hasil panen kumbung jamur</div>
+                  <span id="panen-count-pill" class="badge-solid badge-emerald">0 DATA</span>
+                </div>
+
+                <div class="stat-grid-3">
+                  <div class="stat-tile-white">
+                    <div class="icon-box-sm bg-green mb-7"><span data-icon="leaf"></span></div>
+                    <div class="stat-label">TERAKHIR</div>
+                    <div class="stat-val-row"><span id="panen-latest-kg" class="stat-val">0.0</span><span
+                        class="stat-unit">kg</span></div>
+                  </div>
+                  <div class="stat-tile-white">
+                    <div class="icon-box-sm bg-blue mb-7"><span data-icon="layers"></span></div>
+                    <div class="stat-label">TOTAL PANEN</div>
+                    <div class="stat-val-row"><span id="panen-total-kg" class="stat-val">0.0</span><span
+                        class="stat-unit">kg</span></div>
+                  </div>
+                  <div class="stat-tile-white">
+                    <div class="icon-box-sm bg-orange mb-7"><span data-icon="calendar"></span></div>
+                    <div id="panen-third-label" class="stat-label">UMUR SIKLUS</div>
+                    <div class="stat-val-row"><span id="panen-count-val" class="stat-val">0</span><span
+                        id="panen-third-unit" class="stat-unit">x</span></div>
                   </div>
                 </div>
-                <span id="panen-count-pill" class="badge-solid badge-emerald">0 DATA</span>
+
+                <!-- Compact 1-Line Active Batch Strip -->
+                <div class="batch-strip">
+                  <div class="batch-strip-left">
+                    <span data-icon="calendar"></span>
+                    <span id="panen-batch-strip-text">Belum ada batch tanam aktif</span>
+                  </div>
+                  <button type="button" class="batch-strip-btn" data-action="open-harvest-settings">Atur</button>
+                </div>
               </div>
 
-              <div class="stat-grid-3">
-                <div class="stat-tile-white">
-                  <div class="icon-box-sm bg-green mb-7"><span data-icon="leaf"></span></div>
-                  <div class="stat-label">TERAKHIR</div>
-                  <div class="stat-val-row"><span id="panen-latest-kg" class="stat-val">0.0</span><span
-                      class="stat-unit">kg</span></div>
+              <div class="desktop-grid-panen">
+                <!-- Form Input Panen Harian (Tanpa ikon di judul) -->
+                <div class="card">
+                  <div class="card-head-row mb-11">
+                    <h3 class="card-title">Input Panen Harian</h3>
+                    <span id="harvest-mode-chip" class="mode-chip">Mode Total</span>
+                  </div>
+                  <form id="harvest-form">
+                    <!-- Mode Total -->
+                    <div id="harvest-total-wrap" class="input-row-two">
+                      <div class="field-berat">
+                        <label class="field-label" for="input-berat">BERAT (KG)</label>
+                        <input id="input-berat" type="number" inputmode="decimal" enterkeyhint="next" step="0.1" min="0.1"
+                          class="field-box" placeholder="0.0" />
+                      </div>
+                      <div class="field-catatan">
+                        <label class="field-label" for="input-catatan">CATATAN</label>
+                        <input id="input-catatan" type="text" enterkeyhint="done" class="field-box" />
+                      </div>
+                    </div>
+
+                    <!-- Mode Per Rak -->
+                    <div id="harvest-rack-wrap" class="hidden">
+                      <div id="harvest-rack-inputs" class="rack-input-grid"></div>
+                      <div class="mb-11">
+                        <label class="field-label" for="input-catatan-rak">CATATAN (OPSIONAL)</label>
+                        <input id="input-catatan-rak" type="text" enterkeyhint="done" class="field-box" />
+                      </div>
+                    </div>
+
+                    <button type="submit" id="btn-save-harvest-main" class="btn-save-full">
+                      <span data-icon="check-circle"></span>
+                      <span id="btn-save-harvest-label">Simpan Panen</span>
+                    </button>
+                  </form>
                 </div>
-                <div class="stat-tile-white">
-                  <div class="icon-box-sm bg-blue mb-7"><span data-icon="layers"></span></div>
-                  <div class="stat-label">TOTAL PANEN</div>
-                  <div class="stat-val-row"><span id="panen-total-kg" class="stat-val">0.0</span><span
-                      class="stat-unit">kg</span></div>
-                </div>
-                <div class="stat-tile-white">
-                  <div class="icon-box-sm bg-orange mb-7"><span data-icon="calendar"></span></div>
-                  <div class="stat-label">CATATAN</div>
-                  <div class="stat-val-row"><span id="panen-count-val" class="stat-val">0</span><span
-                      class="stat-unit">x</span></div>
+
+                <!-- Database Panen -->
+                <div class="card table-card">
+                  <div class="card-head-row mb-10">
+                    <h3 class="card-title">Database Panen</h3>
+                    <div class="range-tabs" data-range-group="panen">
+                      <button type="button" class="range-tab active" data-range="1h">1 Hari</button>
+                      <button type="button" class="range-tab" data-range="1m">1 Minggu</button>
+                      <button type="button" class="range-tab" data-range="1b">1 Bulan</button>
+                    </div>
+                  </div>
+                  <div class="data-table-wrap">
+                    <table class="data-table">
+                      <thead>
+                        <tr>
+                          <th>TANGGAL</th>
+                          <th>BERAT</th>
+                          <th>CATATAN</th>
+                          <th class="text-right">AKSI</th>
+                        </tr>
+                      </thead>
+                      <tbody id="panen-table-body"></tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div class="desktop-grid-panen">
-              <!-- Form Input Panen Harian (Tanpa ikon di judul) -->
+            <!-- SUB-VIEW 2: ANALISIS & SIKLUS -->
+            <div id="panen-view-analisis" class="hidden">
               <div class="card">
-                <h3 class="card-title mb-11">Input Panen Harian</h3>
-                <form id="harvest-form">
-                  <div class="input-row-two">
-                    <div class="field-berat">
-                      <label class="field-label" for="input-berat">BERAT (KG)</label>
-                      <input id="input-berat" type="number" inputmode="decimal" enterkeyhint="next" step="0.1" min="0.1"
-                        class="field-box" placeholder="0.0" required />
-                    </div>
-                    <div class="field-catatan">
-                      <label class="field-label" for="input-catatan">CATATAN</label>
-                      <input id="input-catatan" type="text" enterkeyhint="done" class="field-box"
-                        placeholder="Contoh: Panen pagi rak A" />
-                    </div>
+                <div class="ana-toolbar">
+                  <div>
+                    <h3 class="card-title">Analisis Produktivitas</h3>
+                    <div class="card-sub">Evaluasi hasil panen per siklus tanam &amp; rak</div>
                   </div>
-                  <button type="submit" class="btn-save-full">
-                    <span data-icon="check-circle"></span>
-                    <span>Simpan Panen</span>
-                  </button>
-                </form>
-              </div>
-
-              <!-- Database Panen -->
-              <div class="card table-card">
-                <div class="card-head-row mb-10">
-                  <h3 class="card-title">Database Panen</h3>
-                  <div class="range-tabs" data-range-group="panen">
-                    <button type="button" class="range-tab active" data-range="1h">1 Hari</button>
-                    <button type="button" class="range-tab" data-range="1m">1 Minggu</button>
-                    <button type="button" class="range-tab" data-range="1b">1 Bulan</button>
+                  <div id="analysis-dropdown" class="custom-dropdown">
+                    <select id="analysis-batch-select" class="hidden" aria-hidden="true"></select>
+                    <button type="button" id="analysis-dropdown-btn" class="custom-dropdown-btn" aria-haspopup="listbox" aria-expanded="false">
+                      <span id="analysis-dropdown-label" class="custom-dropdown-label">Semua Riwayat Panen</span>
+                      <svg class="custom-dropdown-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <div id="analysis-dropdown-menu" class="custom-dropdown-menu" role="listbox"></div>
                   </div>
                 </div>
-                <div class="data-table-wrap">
-                  <table class="data-table">
-                    <thead>
-                      <tr>
-                        <th>TANGGAL</th>
-                        <th>BERAT</th>
-                        <th>CATATAN</th>
-                      </tr>
-                    </thead>
-                    <tbody id="panen-table-body"></tbody>
-                  </table>
+
+                <div class="ana-kpi-grid">
+                  <div class="ana-kpi-card">
+                    <div class="stat-label">PANEN PERDANA</div>
+                    <div id="ana-first-day" class="ana-kpi-val text-orange">—</div>
+                    <div id="ana-first-sub" class="ana-kpi-sub">Set tanggal tanam</div>
+                  </div>
+                  <div class="ana-kpi-card highlight">
+                    <div class="stat-label">TOTAL PERIODE</div>
+                    <div id="ana-total-kg" class="ana-kpi-val text-emerald">0.0 kg</div>
+                    <div id="ana-count-sub" class="ana-kpi-sub">0 catatan panen</div>
+                  </div>
+                  <div class="ana-kpi-card">
+                    <div class="stat-label">RATA-RATA / PANEN</div>
+                    <div id="ana-avg-kg" class="ana-kpi-val text-blue">0.0 kg</div>
+                    <div id="ana-interval-sub" class="ana-kpi-sub">Jeda: —</div>
+                  </div>
+                  <div class="ana-kpi-card">
+                    <div class="stat-label">HASIL / BAGLOG</div>
+                    <div id="ana-yield-baglog" class="ana-kpi-val">—</div>
+                    <div id="ana-baglog-sub" class="ana-kpi-sub">Opsional di pengaturan</div>
+                  </div>
+                  <div class="ana-kpi-card ana-kpi-span">
+                    <div class="stat-label">TOTAL BAGLOG</div>
+                    <div id="ana-total-baglog" class="ana-kpi-val text-emerald">—</div>
+                    <div id="ana-total-baglog-sub" class="ana-kpi-sub">Belum diisi</div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="ana-bottom-grid" class="desktop-grid-charts">
+                <div id="ana-rack-card" class="card">
+                  <div class="card-head-row mb-10">
+                    <div>
+                      <h3 class="card-title">Peringkat Rak Produktif</h3>
+                      <div class="card-sub">Total hasil panen per rak pada periode ini</div>
+                    </div>
+                  </div>
+                  <div id="ana-rack-bars" class="rack-bars-wrap"></div>
+                </div>
+
+                <div class="card">
+                  <div class="card-head-row mb-10">
+                    <div>
+                      <h3 class="card-title">Riwayat Periode Tanam</h3>
+                      <div class="card-sub">Arsip periode lama &amp; periode aktif</div>
+                    </div>
+                    <button type="button" class="btn-solid-green-sm" data-action="open-harvest-settings">+ Periode</button>
+                  </div>
+                  <div id="ana-batch-list" class="batch-list-wrap"></div>
                 </div>
               </div>
             </div>
@@ -556,7 +653,6 @@
                     <div class="card-sub">Rekaman terbaru dari database</div>
                   </div>
                 </div>
-                <span class="badge-solid badge-green"><span class="dot-white"></span>LIVE</span>
               </div>
 
               <div class="stat-grid-3">
@@ -576,8 +672,8 @@
                 <div class="stat-tile-white">
                   <div class="icon-box-sm bg-green mb-7"><span data-icon="upload"></span></div>
                   <div class="stat-label">INTERVAL</div>
-                  <div class="stat-val-row"><span id="data-interval" class="stat-val">30</span><span
-                      class="stat-unit">dtk</span></div>
+                  <div class="stat-val-row"><span id="data-interval" class="stat-val">1</span><span
+                      id="data-interval-unit" class="stat-unit">mnt</span></div>
                 </div>
               </div>
 
@@ -586,7 +682,6 @@
                   <span data-icon="clock"></span>
                   <span id="data-last-log">Log terakhir: --:--:-- WIB</span>
                 </div>
-                <span id="data-pump-pill" class="badge-solid badge-emerald">SIAGA</span>
               </div>
             </div>
 
@@ -669,12 +764,34 @@
                     <span class="chevron" data-icon="chevron-right"></span>
                   </button>
 
+                  <button type="button" class="list-item" data-action="open-harvest-settings">
+                    <div class="list-left">
+                      <div class="icon-box-solid bg-emerald"><span data-icon="calendar"></span></div>
+                      <div>
+                        <div class="list-key">Pengaturan Panen &amp; Siklus</div>
+                        <div id="akun-harvest-sub" class="list-sub">Mode Total • Belum ada batch tanam</div>
+                      </div>
+                    </div>
+                    <span class="chevron" data-icon="chevron-right"></span>
+                  </button>
+
+                  <button type="button" class="list-item" data-action="open-interval">
+                    <div class="list-left">
+                      <div class="icon-box-solid bg-blue"><span data-icon="clock"></span></div>
+                      <div>
+                        <div class="list-key">Interval Kirim Data ESP32</div>
+                        <div id="akun-interval-sub" class="list-sub">Setiap 1 menit (60 dtk)</div>
+                      </div>
+                    </div>
+                    <span class="chevron" data-icon="chevron-right"></span>
+                  </button>
+
                   <button type="button" class="list-item" data-action="open-token">
                     <div class="list-left">
                       <div class="icon-box-solid bg-emerald"><span data-icon="key"></span></div>
                       <div>
                         <div class="list-key">Token Kontrol Blynk</div>
-                        <div class="list-sub">Atur Auth Token kontrol V3–V7</div>
+                        <div id="akun-token-sub" class="list-sub">Belum diset — 1 token per akun</div>
                       </div>
                     </div>
                     <span class="chevron" data-icon="chevron-right"></span>
@@ -691,7 +808,7 @@
                     <span class="chevron" data-icon="chevron-right"></span>
                   </button>
 
-                  <button type="button" class="list-item" data-action="open-report">
+                  <button type="button" class="list-item last" data-action="open-report">
                     <div class="list-left">
                       <div class="icon-box-solid bg-teal"><span data-icon="doc"></span></div>
                       <div>
@@ -700,17 +817,6 @@
                       </div>
                     </div>
                     <span class="chevron" data-icon="chevron-right"></span>
-                  </button>
-
-                  <button type="button" class="list-item last" data-action="toggle-alert">
-                    <div class="list-left">
-                      <div class="icon-box-solid bg-orange"><span data-icon="bell"></span></div>
-                      <div>
-                        <div class="list-key">Peringatan Iklim Kritis</div>
-                        <div class="list-sub">Suhu ≥ batas ON atau RH &lt; 70%</div>
-                      </div>
-                    </div>
-                    <span id="akun-alert-pill" class="toggle-pill on">AKTIF</span>
                   </button>
                 </div>
 
@@ -862,14 +968,106 @@
   <div id="modal-token" class="modal-overlay hidden">
     <div class="modal-sheet">
       <div class="modal-header">
-        <h3>Auth Token Blynk (V3–V7)</h3>
+        <h3>Auth Token Blynk</h3>
         <button type="button" class="modal-close" data-close-modal>&times;</button>
       </div>
-      <p class="modal-desc">Token ini dipakai untuk kontrol Mode Kerja (V3), Pompa (V4), dan Batas Suhu/Durasi (V5–V7):
-      </p>
+      <p class="modal-desc">Masukkan token Blynk Anda</p>
       <input id="token-input" type="text" enterkeyhint="done" autocomplete="off" autocapitalize="none"
         spellcheck="false" class="modal-input" placeholder="Contoh: DRz1yuW6X1N7tsC..." />
       <button type="button" id="btn-save-token" class="btn-save-full">Simpan Token</button>
+    </div>
+  </div>
+
+  <!-- Modal Edit Data Panen -->
+  <div id="modal-edit-harvest" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Edit Data Panen</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <p class="modal-desc">Perbarui catatan panen tanggal <strong id="edit-harvest-date-label">-</strong>:</p>
+      <div id="edit-total-wrap">
+        <label class="field-label" for="edit-harvest-berat">BERAT (KG)</label>
+        <input id="edit-harvest-berat" type="number" inputmode="decimal" step="0.1" min="0.1" class="modal-input" placeholder="0.0" />
+      </div>
+      <div id="edit-rack-wrap" class="hidden">
+        <div id="edit-rack-inputs" class="rack-input-grid mb-10"></div>
+      </div>
+      <label class="field-label" for="edit-harvest-catatan">CATATAN</label>
+      <input id="edit-harvest-catatan" type="text" class="modal-input" />
+      <button type="button" id="btn-save-edit-harvest" class="btn-save-full">Simpan Perubahan Panen</button>
+    </div>
+  </div>
+
+  <!-- Modal Pengaturan Panen & Siklus -->
+  <div id="modal-harvest-settings" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="hs-modal-title">Pengaturan Panen &amp; Periode</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+
+      <div id="hs-lock-notice" class="hs-lock-notice hidden">
+        Mode pencatatan terkunci karena periode ini sudah memiliki catatan panen. Klik <strong>+ Periode Baru</strong> untuk mengganti mode.
+      </div>
+
+      <div class="field-label">MODE PENCATATAN PANEN</div>
+      <div id="hs-mode-group" class="seg-full mb-14">
+        <button type="button" id="hs-mode-total" class="seg-btn active-green" data-hs-mode="total">Total Harian</button>
+        <button type="button" id="hs-mode-rak" class="seg-btn" data-hs-mode="rak">Per Rak</button>
+      </div>
+
+      <div id="hs-rack-config" class="hidden mb-14">
+        <label class="field-label" for="hs-rack-count">JUMLAH RAK</label>
+        <input id="hs-rack-count" type="number" inputmode="numeric" min="1" class="modal-input" />
+        <div id="hs-rack-preview" class="rack-preview-wrap"></div>
+      </div>
+
+      <div class="hs-divider"></div>
+
+      <div class="field-label">PERIODE TANAM AKTIF</div>
+      <label class="field-label" for="hs-batch-name">NAMA PERIODE</label>
+      <input id="hs-batch-name" type="text" class="modal-input" placeholder="Contoh: Periode Des 2026" />
+      <div class="hs-two-col">
+        <div>
+          <label class="field-label" for="hs-batch-date">TANGGAL TANAM</label>
+          <input id="hs-batch-date" type="date" class="modal-input" />
+        </div>
+        <div>
+          <label class="field-label" for="hs-batch-baglog">JML BAGLOG (OPSIONAL)</label>
+          <input id="hs-batch-baglog" type="number" inputmode="numeric" min="0" class="modal-input" placeholder="0" />
+        </div>
+      </div>
+
+      <div id="hs-btn-row" class="hs-btn-row">
+        <button type="button" id="btn-save-harvest-settings" class="btn-save-full">Simpan</button>
+        <button type="button" id="btn-start-new-batch" class="btn-secondary-outline hidden">+ Periode Baru</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Interval Kirim Data ESP32 -->
+  <div id="modal-interval" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>Interval Kirim Data ESP32</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <p class="modal-desc">Pilih seberapa sering ESP32 mengirim pembacaan suhu &amp; kelembaban ke database hosting:</p>
+      <div class="interval-opt-row">
+        <button type="button" class="interval-opt-btn active" data-interval-sec="60">1 Menit</button>
+        <button type="button" class="interval-opt-btn" data-interval-sec="120">2 Menit</button>
+        <button type="button" class="interval-opt-btn" data-interval-sec="300">5 Menit</button>
+        <button type="button" class="interval-opt-btn" data-interval-sec="600">10 Menit</button>
+      </div>
+      <div class="interval-custom-wrap">
+        <label class="field-label" for="interval-custom-input">MASUKKAN WAKTU KIRIM KE DATABASE</label>
+        <div class="interval-custom-row">
+          <input id="interval-custom-input" type="number" inputmode="numeric" min="1" max="60" class="modal-input interval-custom-input" />
+          <span class="interval-unit-label">Menit</span>
+        </div>
+      </div>
+      <button type="button" id="btn-save-interval" class="btn-save-full">Simpan Interval</button>
     </div>
   </div>
 
@@ -904,7 +1102,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=25"></script>
 </body>
 
 </html>

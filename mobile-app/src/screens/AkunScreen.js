@@ -34,6 +34,8 @@ const FONT_FAMILY = Platform.select({
 export default function AkunScreen({
   user,
   blynkToken = '',
+  intervalDb = 60,
+  onChangeIntervalDb,
   dbHistory = [],
   harvestLogs = [],
   suhuOn = 28.0,
@@ -76,6 +78,9 @@ export default function AkunScreen({
   const [harvestModalVisible, setHarvestModalVisible] = useState(false);
   const [kontrolModalVisible, setKontrolModalVisible] = useState(false);
   const [tokenModalVisible, setTokenModalVisible] = useState(false);
+  const [intervalModalVisible, setIntervalModalVisible] = useState(false);
+  const [selectedInterval, setSelectedInterval] = useState(intervalDb || 60);
+  const [customIntervalVal, setCustomIntervalVal] = useState('');
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [reportType, setReportType] = useState('panen'); // 'panen' | 'sensor'
   const [reportPeriod, setReportPeriod] = useState('hari'); // 'hari' | 'bulan' | 'tahun'
@@ -602,6 +607,33 @@ export default function AkunScreen({
           <TouchableOpacity
             style={styles.listItem}
             onPress={() => {
+              const cur = intervalDb || 60;
+              setSelectedInterval(cur);
+              setCustomIntervalVal(
+                [60, 120, 300, 600].includes(cur) ? '' : String(Math.max(1, Math.round(cur / 60)))
+              );
+              setIntervalModalVisible(true);
+            }}
+          >
+            <View style={styles.listLeft}>
+              <View style={[styles.listIcon, { backgroundColor: '#0284C7' }]}>
+                <Ionicons name="time" size={16} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.listKey}>Interval Kirim Data ESP32</Text>
+                <Text style={styles.listSub}>
+                  {intervalDb >= 60 && intervalDb % 60 === 0
+                    ? `Setiap ${intervalDb / 60} menit (${intervalDb} dtk)`
+                    : `Setiap ${intervalDb} detik`}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color="#64748B" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.listItem}
+            onPress={() => {
               setTokenInput(blynkToken === 'MASUKKAN_BLYNK_AUTH_TOKEN_ANDA' ? '' : blynkToken);
               setTokenModalVisible(true);
             }}
@@ -612,7 +644,11 @@ export default function AkunScreen({
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.listKey}>Token Kontrol Blynk</Text>
-                <Text style={styles.listSub}>Atur Auth Token kontrol V3 &amp; V4</Text>
+                <Text style={styles.listSub}>
+                  {blynkToken && blynkToken.length >= 10
+                    ? `Token aktif: ${blynkToken.slice(0, 6)}••••`
+                    : 'Belum diset — 1 token per akun'}
+                </Text>
               </View>
             </View>
             <Ionicons name="chevron-forward" size={17} color="#64748B" />
@@ -632,7 +668,7 @@ export default function AkunScreen({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.listItem}
+            style={[styles.listItem, { borderBottomWidth: 0 }]}
             onPress={() => setReportModalVisible(true)}
           >
             <View style={styles.listLeft}>
@@ -645,37 +681,6 @@ export default function AkunScreen({
               </View>
             </View>
             <Ionicons name="chevron-forward" size={17} color="#64748B" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.listItem, { borderBottomWidth: 0 }]}
-            onPress={() =>
-              onUpdateUser({
-                ...user,
-                alertSuhu: !user.alertSuhu,
-                alertKering: !user.alertSuhu,
-              })
-            }
-          >
-            <View style={styles.listLeft}>
-              <View style={[styles.listIcon, { backgroundColor: '#F97316' }]}>
-                <Ionicons name="notifications" size={16} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.listKey}>Peringatan Iklim Kritis</Text>
-                <Text style={styles.listSub}>Suhu &gt; 29°C atau RH &lt; 70%</Text>
-              </View>
-            </View>
-            <View
-              style={[
-                styles.togglePill,
-                user.alertSuhu ? styles.togglePillOn : styles.togglePillOff,
-              ]}
-            >
-              <Text style={styles.togglePillText}>
-                {user.alertSuhu ? 'AKTIF' : 'MATI'}
-              </Text>
-            </View>
           </TouchableOpacity>
         </View>
 
@@ -758,13 +763,13 @@ export default function AkunScreen({
           onBackdropPress={() => setTokenModalVisible(false)}
         >
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Auth Token Blynk (Kontrol V3 &amp; V4)</Text>
+            <Text style={styles.modalTitle}>Auth Token Blynk</Text>
             <TouchableOpacity onPress={() => setTokenModalVisible(false)}>
               <Ionicons name="close" size={22} color="#64748B" />
             </TouchableOpacity>
           </View>
           <Text style={{ fontSize: 12.5, color: '#64748B', marginBottom: 10 }}>
-            Token ini dipakai untuk kontrol Mode Kerja (V3) dan Pompa (V4):
+            Masukkan token Blynk Anda
           </Text>
           <TextInput
             style={styles.modalInput}
@@ -779,6 +784,88 @@ export default function AkunScreen({
           />
           <TouchableOpacity style={styles.btnSaveModal} onPress={handleSaveToken}>
             <Text style={styles.btnSaveModalText}>Simpan Token</Text>
+          </TouchableOpacity>
+        </KeyboardSafeModalOverlay>
+      </Modal>
+      {/* Modal Interval Kirim Data ESP32 */}
+      <Modal
+        visible={intervalModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIntervalModalVisible(false)}
+      >
+        <KeyboardSafeModalOverlay
+          variant="sheet"
+          onBackdropPress={() => setIntervalModalVisible(false)}
+        >
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Interval Kirim Data ESP32</Text>
+            <TouchableOpacity onPress={() => setIntervalModalVisible(false)}>
+              <Ionicons name="close" size={22} color="#64748B" />
+            </TouchableOpacity>
+          </View>
+          <Text style={{ fontSize: 12.5, color: '#64748B', marginBottom: 12 }}>
+            Pilih seberapa sering ESP32 mengirim data suhu &amp; kelembaban ke database hosting:
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+            {[
+              { sec: 60, label: '1 Menit' },
+              { sec: 120, label: '2 Menit' },
+              { sec: 300, label: '5 Menit' },
+              { sec: 600, label: '10 Menit' },
+            ].map((opt) => {
+              const active = customIntervalVal.trim() === '' && Number(selectedInterval) === opt.sec;
+              return (
+                <TouchableOpacity
+                  key={opt.sec}
+                  style={[
+                    styles.kualitasBtn,
+                    { flexBasis: '48%', flex: 0, flexGrow: 1, paddingVertical: 12 },
+                    active && styles.kualitasBtnActive,
+                  ]}
+                  onPress={() => {
+                    setSelectedInterval(opt.sec);
+                    setCustomIntervalVal('');
+                  }}
+                >
+                  <Text style={[styles.kualitasText, active && { color: '#FFFFFF' }]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#334155', marginBottom: 6 }}>
+            MASUKKAN WAKTU KIRIM KE DATABASE
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 }}>
+            <TextInput
+              style={[styles.modalInput, { flex: 1, marginBottom: 0 }]}
+              value={customIntervalVal}
+              onChangeText={setCustomIntervalVal}
+              keyboardType="numeric"
+            />
+            <Text style={{ fontFamily: FONT_FAMILY, fontSize: 13, fontWeight: '800', color: '#334155', paddingRight: 4 }}>
+              Menit
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.btnSaveModal}
+            onPress={() => {
+              let finalSec = selectedInterval || 60;
+              if (customIntervalVal.trim() !== '') {
+                const menit = parseFloat(customIntervalVal.replace(',', '.'));
+                if (!Number.isFinite(menit) || menit < 1 || menit > 60) {
+                  Alert.alert('Perhatian', 'Masukkan waktu antara 1 hingga 60 menit.');
+                  return;
+                }
+                finalSec = Math.round(menit * 60);
+              }
+              if (onChangeIntervalDb) onChangeIntervalDb(finalSec);
+              setIntervalModalVisible(false);
+            }}
+          >
+            <Text style={styles.btnSaveModalText}>Simpan Interval</Text>
           </TouchableOpacity>
         </KeyboardSafeModalOverlay>
       </Modal>
@@ -1013,7 +1100,7 @@ export default function AkunScreen({
                     <Text style={[styles.segFullText, !pumpOn && { color: '#FFFFFF' }]}>OFF</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.segFullBtn, pumpOn && styles.segFullBtnBrown]}
+                    style={[styles.segFullBtn, pumpOn && styles.segFullBtnActive]}
                     onPress={() => onTogglePump && onTogglePump(1)}
                   >
                     <Text style={[styles.segFullText, pumpOn && { color: '#FFFFFF' }]}>ON</Text>
