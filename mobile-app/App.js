@@ -24,6 +24,8 @@ import {
   saveHarvestHosting,
   updateHarvestHosting,
   deleteHarvestHosting,
+  saveHarvestSettingsHosting,
+  saveBatchHosting,
 } from './src/services/api';
 
 export default function App() {
@@ -60,6 +62,10 @@ export default function App() {
   });
 
   const [harvestLogs, setHarvestLogs] = useState([]);
+  const [batches, setBatches] = useState([]);
+  const [activeBatch, setActiveBatch] = useState(null);
+  const [harvestMode, setHarvestMode] = useState('total');
+  const [rackList, setRackList] = useState(['Rak 1', 'Rak 2', 'Rak 3', 'Rak 4']);
 
   const getTimeHHMM = () => {
     const now = new Date();
@@ -139,6 +145,19 @@ export default function App() {
 
     if (Array.isArray(res.harvests)) {
       setHarvestLogs(res.harvests);
+    }
+
+    if (Array.isArray(res.batches)) {
+      setBatches(res.batches);
+      const act = res.active_batch || res.batches.find((b) => b.status === 'aktif') || null;
+      setActiveBatch(act);
+    }
+
+    if (res.harvest_settings) {
+      setHarvestMode(res.harvest_settings.harvest_mode === 'rak' ? 'rak' : 'total');
+      if (Array.isArray(res.harvest_settings.rack_list) && res.harvest_settings.rack_list.length > 0) {
+        setRackList(res.harvest_settings.rack_list);
+      }
     }
   }, [blynkToken, user.username]);
 
@@ -280,6 +299,13 @@ export default function App() {
                 setPumpOn(false);
                 setDbHistory([]);
                 setHarvestLogs([]);
+                setBatches([]);
+                setActiveBatch(null);
+                setHarvestMode(u.harvest_mode === 'rak' ? 'rak' : 'total');
+                try {
+                  const parsedRacks = typeof u.rack_list === 'string' ? JSON.parse(u.rack_list) : u.rack_list;
+                  if (Array.isArray(parsedRacks) && parsedRacks.length > 0) setRackList(parsedRacks);
+                } catch (_) {}
                 setUser((prev) => ({
                   ...prev,
                   username: u.username || prev.username,
@@ -345,14 +371,52 @@ export default function App() {
             user={user}
             harvestLogs={harvestLogs}
             dbHistory={dbHistory}
+            batches={batches}
+            activeBatch={activeBatch}
+            harvestMode={harvestMode}
+            rackList={rackList}
+            onSaveHarvestSettings={async (payload) => {
+              const hsRes = await saveHarvestSettingsHosting({
+                username: user.username,
+                harvest_mode: payload.harvest_mode,
+                rack_list: payload.rack_list,
+              });
+              const bRes = await saveBatchHosting({
+                username: user.username,
+                id_siklus: payload.createNew ? null : payload.id_siklus,
+                nama_batch: payload.nama_batch,
+                tanggal_tanam: payload.tanggal_tanam,
+                jumlah_baglog: payload.jumlah_baglog,
+                mode_catat: payload.harvest_mode,
+                rack_list: payload.rack_list,
+              });
+              if (bRes.ok || hsRes.ok) {
+                setHarvestMode(payload.harvest_mode);
+                setRackList(payload.rack_list);
+                await syncFromHostingDb();
+                Alert.alert(
+                  'Berhasil Disimpan',
+                  payload.createNew
+                    ? `Periode baru "${payload.nama_batch}" aktif!`
+                    : 'Pengaturan panen & periode tanam diperbarui.'
+                );
+                return true;
+              }
+              Alert.alert(
+                'Gagal Menyimpan',
+                (bRes.data && bRes.data.message) || (hsRes.data && hsRes.data.message) || 'Tidak dapat terhubung ke server.'
+              );
+              return false;
+            }}
             onSaveHarvest={async (entry) => {
               const res = await saveHarvestHosting({
                 username: user.username,
+                id_siklus: activeBatch ? activeBatch.id_siklus : null,
                 ...entry,
               });
               if (res.ok) {
                 await syncFromHostingDb();
-                Alert.alert('Panen Tercatat', `Panen ${entry.berat_kg} kg tersimpan ke database hosting!`);
+                Alert.alert('Panen Tercatat', `Panen ${parseFloat(entry.berat_kg).toFixed(1)} kg tersimpan ke database hosting!`);
               } else if (res.status === 409 || (res.data && res.data.duplicate)) {
                 Alert.alert(
                   'Sudah Dicatat Hari Ini',
@@ -361,7 +425,7 @@ export default function App() {
                 syncFromHostingDb();
               } else if (res.offline) {
                 setHarvestLogs((prev) => [entry, ...prev]);
-                Alert.alert('Tersimpan Lokal', `Panen ${entry.berat_kg} kg tersimpan lokal (server offline).`);
+                Alert.alert('Tersimpan Lokal', `Panen ${parseFloat(entry.berat_kg).toFixed(1)} kg tersimpan lokal (server offline).`);
               } else {
                 Alert.alert('Gagal Menyimpan', (res.data && res.data.message) || 'Gagal menyimpan data panen.');
               }
@@ -369,13 +433,7 @@ export default function App() {
             onUpdateHarvest={async (entry) => {
               const res = await updateHarvestHosting({ ...entry, username: user.username });
               if (res.ok) {
-                setHarvestLogs((prev) =>
-                  prev.map((x) =>
-                    Number(x.id_panen) === Number(entry.id_panen)
-                      ? { ...x, berat_kg: entry.berat_kg, catatan: entry.catatan }
-                      : x
-                  )
-                );
+                await syncFromHostingDb();
                 Alert.alert('Berhasil', 'Data panen berhasil diperbarui.');
               } else {
                 Alert.alert('Gagal', (res.data && res.data.message) || 'Gagal memperbarui data panen.');
@@ -408,6 +466,43 @@ export default function App() {
             user={user}
             blynkToken={blynkToken}
             intervalDb={intervalDb}
+            batches={batches}
+            activeBatch={activeBatch}
+            harvestMode={harvestMode}
+            rackList={rackList}
+            onSaveHarvestSettings={async (payload) => {
+              const hsRes = await saveHarvestSettingsHosting({
+                username: user.username,
+                harvest_mode: payload.harvest_mode,
+                rack_list: payload.rack_list,
+              });
+              const bRes = await saveBatchHosting({
+                username: user.username,
+                id_siklus: payload.createNew ? null : payload.id_siklus,
+                nama_batch: payload.nama_batch,
+                tanggal_tanam: payload.tanggal_tanam,
+                jumlah_baglog: payload.jumlah_baglog,
+                mode_catat: payload.harvest_mode,
+                rack_list: payload.rack_list,
+              });
+              if (bRes.ok || hsRes.ok) {
+                setHarvestMode(payload.harvest_mode);
+                setRackList(payload.rack_list);
+                await syncFromHostingDb();
+                Alert.alert(
+                  'Berhasil Disimpan',
+                  payload.createNew
+                    ? `Periode baru "${payload.nama_batch}" aktif!`
+                    : 'Pengaturan panen & periode tanam diperbarui.'
+                );
+                return true;
+              }
+              Alert.alert(
+                'Gagal Menyimpan',
+                (bRes.data && bRes.data.message) || (hsRes.data && hsRes.data.message) || 'Tidak dapat terhubung ke server.'
+              );
+              return false;
+            }}
             onChangeIntervalDb={async (sec) => {
               lastControlAtRef.current = Date.now();
               setIntervalDb(sec);
@@ -523,6 +618,10 @@ export default function App() {
               setPumpOn(false);
               setDbHistory([]);
               setHarvestLogs([]);
+              setBatches([]);
+              setActiveBatch(null);
+              setHarvestMode('total');
+              setRackList(['Rak 1', 'Rak 2', 'Rak 3', 'Rak 4']);
               setActiveTab('kumbung');
             }}
           />

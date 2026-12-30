@@ -22,6 +22,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as ImagePicker from 'expo-image-picker';
 import { KeyboardSafeModalOverlay } from '../components/KeyboardModalWrapper';
+import HarvestSettingsModal from '../components/HarvestSettingsModal';
 
 /**
  * HALAMAN 04: PENGATURAN AKUN PETANI
@@ -36,6 +37,11 @@ export default function AkunScreen({
   blynkToken = '',
   intervalDb = 60,
   onChangeIntervalDb,
+  batches = [],
+  activeBatch = null,
+  harvestMode = 'total',
+  rackList = ['Rak 1', 'Rak 2', 'Rak 3', 'Rak 4'],
+  onSaveHarvestSettings,
   dbHistory = [],
   harvestLogs = [],
   suhuOn = 28.0,
@@ -55,6 +61,7 @@ export default function AkunScreen({
   onLogout,
 }) {
   const [modalVisible, setModalVisible] = useState(false);
+  const [harvestSettingsVisible, setHarvestSettingsVisible] = useState(false);
   const [namaInput, setNamaInput] = useState(user.nama);
   const [fotoInput, setFotoInput] = useState(user.foto || null);
   const [durasiInput, setDurasiInput] = useState(String(maksDurasi || 60));
@@ -606,6 +613,31 @@ export default function AkunScreen({
 
           <TouchableOpacity
             style={styles.listItem}
+            onPress={() => setHarvestSettingsVisible(true)}
+          >
+            <View style={styles.listLeft}>
+              <View style={[styles.listIcon, { backgroundColor: '#16A34A' }]}>
+                <Ionicons name="basket" size={16} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.listKey}>Pengaturan Panen &amp; Periode</Text>
+                <Text style={styles.listSub}>
+                  {(() => {
+                    const effMode = activeBatch ? activeBatch.mode_catat : harvestMode;
+                    const effLen = activeBatch && Array.isArray(activeBatch.rack_list)
+                      ? activeBatch.rack_list.length
+                      : (rackList || []).length;
+                    const mTxt = effMode === 'rak' ? `Per Rak (${effLen})` : 'Total Harian';
+                    return `${mTxt} • ${activeBatch ? activeBatch.nama_batch : 'Belum ada periode'}`;
+                  })()}
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color="#64748B" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.listItem}
             onPress={() => {
               const cur = intervalDb || 60;
               setSelectedInterval(cur);
@@ -787,6 +819,16 @@ export default function AkunScreen({
           </TouchableOpacity>
         </KeyboardSafeModalOverlay>
       </Modal>
+      {/* Modal Pengaturan Panen & Periode Tanam */}
+      <HarvestSettingsModal
+        visible={harvestSettingsVisible}
+        onClose={() => setHarvestSettingsVisible(false)}
+        activeBatch={activeBatch}
+        harvestLogs={harvestLogs}
+        harvestMode={harvestMode}
+        rackList={rackList}
+        onSave={onSaveHarvestSettings}
+      />
       {/* Modal Interval Kirim Data ESP32 */}
       <Modal
         visible={intervalModalVisible}

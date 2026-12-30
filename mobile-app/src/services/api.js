@@ -163,6 +163,48 @@ export async function deleteHarvestHosting(idPanen, username) {
   }
 }
 
+export async function saveHarvestSettingsHosting(payload) {
+  try {
+    const res = await fetch(`${HOSTING_API_URL}?action=save_harvest_settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data.ok !== false, status: res.status, data };
+  } catch (_) {
+    return { ok: false, offline: true, data: {} };
+  }
+}
+
+export async function saveBatchHosting(payload) {
+  try {
+    const res = await fetch(`${HOSTING_API_URL}?action=save_batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data.ok !== false, status: res.status, data };
+  } catch (_) {
+    return { ok: false, offline: true, data: {} };
+  }
+}
+
+export async function deleteBatchHosting(idSiklus, username) {
+  try {
+    const res = await fetch(`${HOSTING_API_URL}?action=delete_batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id_siklus: idSiklus, username }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && data.ok !== false, data };
+  } catch (_) {
+    return { ok: false, offline: true, data: {} };
+  }
+}
+
 /**
  * Ambil data Suhu, Kelembaban, Status Pompa, Interval & Riwayat Terbaru langsung dari DB Hosting MySQL
  */
@@ -179,6 +221,9 @@ export async function fetchStatusFromHosting(username = '') {
         telemetry: data.telemetry || null,
         history: Array.isArray(data.history) ? data.history : [],
         harvests: Array.isArray(data.harvests) ? data.harvests : [],
+        batches: Array.isArray(data.batches) ? data.batches : [],
+        active_batch: data.active_batch || null,
+        harvest_settings: data.harvest_settings || null,
         device: data.device || null,
         interval_kirim_dtk: data.interval_kirim_dtk !== undefined ? parseInt(data.interval_kirim_dtk, 10) : null,
       };
